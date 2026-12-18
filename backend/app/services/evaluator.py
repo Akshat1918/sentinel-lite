@@ -9,9 +9,10 @@ from datetime import timedelta
 from .. import serializers
 from ..config import EVAL_SERVICE, TICK_SECONDS
 from ..db import SessionLocal
-from ..models import EvalRun, Service
+from ..models import EvalRun, Organization, Project, Service
 from ..utils import as_utc, iso, utcnow
 from . import pipeline
+from .bootstrap import ensure_settings
 from .simulator import apply_injection, gen_normal
 
 WARMUP_TICKS = 60
@@ -37,8 +38,22 @@ def _resolve_eval_service(db, service_id=None, project_id=None):
     svc = db.query(Service).filter(Service.name == EVAL_SERVICE).first()
     if svc:
         return svc
-    # fallback to any auth-api demo service
-    svc = db.query(Service).order_by(Service.id.asc()).first()
+    # Create an isolated eval-sim service in an internal Eval Sandbox project so live services stay untouched
+    org = db.query(Organization).filter(Organization.name == "Eval Sandbox").first()
+    if not org:
+        org = Organization(name="Eval Sandbox", created_at=utcnow())
+        db.add(org)
+        db.flush()
+    proj = db.query(Project).filter(Project.org_id == org.id, Project.name == "Eval Sandbox").first()
+    if not proj:
+        proj = Project(org_id=org.id, name="Eval Sandbox", created_at=utcnow())
+        db.add(proj)
+        db.flush()
+        ensure_settings(db, proj.id)
+    svc = Service(project_id=proj.id, name=EVAL_SERVICE, created_at=utcnow())
+    db.add(svc)
+    db.commit()
+    db.refresh(svc)
     return svc
 
 
@@ -136,7 +151,7 @@ def run_scripted(seed=None, service_id=None, project_id=None):
             started_at=started,
             finished_at=finished,
             scenario=SCENARIO_NAME,
-            project_id=eval_project_id,
+            project_id=project_id or eval_project_id,
             service_id=eval_service_id,
             results=json.dumps(results),
         )

@@ -9,6 +9,8 @@ services:
     envVars:
       - key: SENTINEL_AUTOSTART
         value: "1"
+      - key: SENTINEL_EXPOSE_RESET_TOKEN
+        value: "0"
       - key: SENTINEL_DB
         value: /tmp/sentinel.db
       - key: SENTINEL_SECRET_KEY

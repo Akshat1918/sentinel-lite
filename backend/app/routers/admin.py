@@ -137,7 +137,7 @@ def remove_member(org_id: int, member_user_id: int, user: User = Depends(get_cur
 
 @router.get("/projects/{project_id}/api-keys")
 def list_api_keys(project_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    require_project_role(db, user, project_id, "viewer")
+    require_project_role(db, user, project_id, "admin")
     rows = (
         db.query(ApiKey, Service.name)
         .join(Service, Service.id == ApiKey.service_id)

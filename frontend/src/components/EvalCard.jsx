@@ -25,7 +25,7 @@ export default function EvalCard({ serviceId, projectId, canControl, onToast }) 
     setLoading(true)
     setError('')
     try {
-      const res = await postJSON('/api/eval/run', serviceId ? { service_id: serviceId } : {})
+      const res = await postJSON('/api/eval/run', projectId ? { project_id: projectId } : {})
       setRun(res)
       setHistory((prev) => [res, ...prev.filter((x) => x.id !== res.id)].slice(0, 5))
       const s = res?.results?.summary

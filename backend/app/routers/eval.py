@@ -17,15 +17,14 @@ router = APIRouter(prefix="/api/eval", tags=["eval"])
 async def run_eval(payload: EvalIn | None = None, user=Depends(get_current_user), db: Session = Depends(get_db)):
     body = payload or EvalIn()
     service_id = body.service_id
-    project_id = None
+    project_id = body.project_id
     if service_id is not None:
         svc, project, _role = resolve_service_for_user(db, user, service_id=service_id)
         require_project_role(db, user, project.id, "member")
         service_id = svc.id
         project_id = project.id
-    else:
-        # fallback: require at least one accessible project? use first accessible service/project context not needed; keep eval global but adminless
-        pass
+    elif project_id is not None:
+        require_project_role(db, user, project_id, "member")
     return await asyncio.to_thread(evaluator.run_scripted, body.seed, service_id=service_id, project_id=project_id)
 
 

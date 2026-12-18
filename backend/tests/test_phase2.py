@@ -99,5 +99,26 @@ def test_interactive_demo_member_permissions(client, demo_context):
     assert client.get(f"/api/metrics/latest?service_id={sid}&limit=1", headers=dh).status_code == 200
     assert client.post("/api/simulate/telemetry-burst", json={"service_id": sid, "type": "latency_spike"}, headers=dh).status_code == 200
 
-    # Member cannot create API keys or edit project settings (admin-only)
+    # Member cannot list/create API keys or edit project settings (admin-only)
+    assert client.get(f"/api/projects/{pid}/api-keys", headers=dh).status_code == 403
     assert client.post(f"/api/projects/{pid}/services/{sid}/api-keys", json={"name": "nope"}, headers=dh).status_code == 403
+
+    # Eval with project_id runs on isolated eval-sim without clearing auth-api
+    ev = client.post("/api/eval/run", json={"project_id": pid, "seed": 1234}, headers=dh)
+    assert ev.status_code == 200
+    assert ev.json()["results"]["service"] == "eval-sim"
+    assert ev.json()["results"]["summary"]["detected"] == 4
+
+    # Production reset-token protection when SENTINEL_EXPOSE_RESET_TOKEN=0
+    import os
+    prev = os.environ.get("SENTINEL_EXPOSE_RESET_TOKEN")
+    os.environ["SENTINEL_EXPOSE_RESET_TOKEN"] = "0"
+    try:
+        rr = client.post("/api/auth/password-reset/request", json={"email": "admin@sentinel.local"})
+        assert rr.status_code == 200
+        assert rr.json()["reset_token"] is None
+    finally:
+        if prev is None:
+            os.environ.pop("SENTINEL_EXPOSE_RESET_TOKEN", None)
+        else:
+            os.environ["SENTINEL_EXPOSE_RESET_TOKEN"] = prev

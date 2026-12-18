@@ -210,8 +210,15 @@ export default function App() {
     if (!projectId) { setServices([]); return }
     refreshServices()
     getJSON(`/api/projects/${projectId}/settings`).then(setSettings).catch(() => setSettings(null))
-    getJSON(`/api/projects/${projectId}/api-keys`).then(setApiKeys).catch(() => setApiKeys([]))
   }, [projectId]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (projectId && isAdmin) {
+      getJSON(`/api/projects/${projectId}/api-keys`).then(setApiKeys).catch(() => setApiKeys([]))
+    } else {
+      setApiKeys([])
+    }
+  }, [projectId, isAdmin])
 
   useEffect(() => { if (orgId && isAdmin) getJSON(`/api/orgs/${orgId}/members`).then(setMembers).catch(() => setMembers([])) }, [orgId, isAdmin])
   useEffect(() => { if (orgId && isAdmin) getJSON(`/api/orgs/${orgId}/audit?limit=50`).then(setAudit).catch(() => setAudit([])) }, [orgId, isAdmin, adminMsg])
@@ -617,30 +624,32 @@ export default function App() {
                         </button>
                       </div>
                     )}
-                    <div className="table-wrap">
-                      <table className="matrix-table">
-                        <thead><tr><th>Name</th><th>Service</th><th>Prefix</th><th>Last used</th><th>Status</th><th /></tr></thead>
-                        <tbody>
-                          {apiKeys.map((k) => (
-                            <tr key={k.id}>
-                              <td>{k.name}</td>
-                              <td>{k.service_name || k.service_id}</td>
-                              <td className="mono">{k.key_prefix}</td>
-                              <td className="mono">{k.last_used_at ? fmtTime(k.last_used_at) : '—'}</td>
-                              <td><span className={`matrix-status ${k.revoked_at ? 'tone-danger' : 'ok'}`}>{k.revoked_at ? 'revoked' : 'active'}</span></td>
-                              <td>
-                                {isAdmin && !k.revoked_at && (
-                                  <button type="button" className="btn btn-ghost btn-small" onClick={() => doAdmin(async () => { await postJSON(`/api/projects/${projectId}/api-keys/${k.id}/revoke`, {}); setApiKeys(await getJSON(`/api/projects/${projectId}/api-keys`)) }, 'Key revoked')}>
-                                    Revoke
-                                  </button>
-                                )}
-                              </td>
-                            </tr>
-                          ))}
-                          {apiKeys.length === 0 && <tr><td colSpan="6" className="hint">No API keys created.</td></tr>}
-                        </tbody>
-                      </table>
-                    </div>
+                    {isAdmin && (
+                      <div className="table-wrap">
+                        <table className="matrix-table">
+                          <thead><tr><th>Name</th><th>Service</th><th>Prefix</th><th>Last used</th><th>Status</th><th /></tr></thead>
+                          <tbody>
+                            {apiKeys.map((k) => (
+                              <tr key={k.id}>
+                                <td>{k.name}</td>
+                                <td>{k.service_name || k.service_id}</td>
+                                <td className="mono">{k.key_prefix}</td>
+                                <td className="mono">{k.last_used_at ? fmtTime(k.last_used_at) : '—'}</td>
+                                <td><span className={`matrix-status ${k.revoked_at ? 'tone-danger' : 'ok'}`}>{k.revoked_at ? 'revoked' : 'active'}</span></td>
+                                <td>
+                                  {!k.revoked_at && (
+                                    <button type="button" className="btn btn-ghost btn-small" onClick={() => doAdmin(async () => { await postJSON(`/api/projects/${projectId}/api-keys/${k.id}/revoke`, {}); setApiKeys(await getJSON(`/api/projects/${projectId}/api-keys`)) }, 'Key revoked')}>
+                                      Revoke
+                                    </button>
+                                  )}
+                                </td>
+                              </tr>
+                            ))}
+                            {apiKeys.length === 0 && <tr><td colSpan="6" className="hint">No API keys created.</td></tr>}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
                   </div>
                 </div>
               </section>

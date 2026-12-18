@@ -38,6 +38,7 @@ class InjectIn(BaseModel):
 
 class EvalIn(BaseModel):
     service_id: Optional[int] = None
+    project_id: Optional[int] = None
     seed: Optional[int] = None
 
 

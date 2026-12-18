@@ -12,7 +12,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \
     SENTINEL_STATIC_DIR=/app/static \
     SENTINEL_DB=/tmp/sentinel.db \
-    SENTINEL_AUTOSTART=1
+    SENTINEL_AUTOSTART=1 \
+    SENTINEL_EXPOSE_RESET_TOKEN=0
 
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
