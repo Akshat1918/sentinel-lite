@@ -10,7 +10,7 @@ const SIGNAL_TYPES = [
   { value: 'pod_down', label: 'Pod down' },
 ]
 
-export default function K8sPanel({ projectId, serviceId, serviceName, canControl, onToast }) {
+export default function K8sPanel({ projectId, serviceId, serviceName, canControl, liveTick, onToast }) {
   const [overview, setOverview] = useState(null)
   const [nsFilter, setNsFilter] = useState('all')
   const [statusFilter, setStatusFilter] = useState('all')
@@ -42,6 +42,10 @@ export default function K8sPanel({ projectId, serviceId, serviceName, canControl
     const timer = setInterval(load, 8000)
     return () => clearInterval(timer)
   }, [load])
+
+  useEffect(() => {
+    if (liveTick) load()
+  }, [liveTick, load])
 
   const copyText = async (txt, label = 'Copied') => {
     try {

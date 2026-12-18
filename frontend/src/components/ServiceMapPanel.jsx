@@ -14,12 +14,14 @@ export default function ServiceMapPanel({
   serviceId,
   canControl,
   isAdmin,
+  liveTick,
   onSelectIncident,
   onToast,
   onRefreshServices,
 }) {
   const [topo, setTopo] = useState(null)
   const [selectedId, setSelectedId] = useState(serviceId)
+  const [hoveredId, setHoveredId] = useState(null)
   const [selectedDetail, setSelectedDetail] = useState(null)
   const [loading, setLoading] = useState(false)
   const [cascading, setCascading] = useState(false)
@@ -53,6 +55,10 @@ export default function ServiceMapPanel({
     const timer = setInterval(load, 8000)
     return () => clearInterval(timer)
   }, [load])
+
+  useEffect(() => {
+    if (liveTick) load()
+  }, [liveTick, load])
 
   const selectedNode = useMemo(
     () => (topo?.nodes || []).find((n) => n.service_id === selectedId) || topo?.nodes?.[0] || null,
@@ -203,8 +209,9 @@ export default function ServiceMapPanel({
                   const mx = (x1 + x2) / 2
                   const pathD = `M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}`
                   const stroke = e.cascading ? '#ef4444' : e.impacted ? '#f59e0b' : '#4b5563'
+                  const edgeActive = !hoveredId || e.source_service_id === hoveredId || e.target_service_id === hoveredId
                   return (
-                    <g key={e.id}>
+                    <g key={e.id} style={{ opacity: edgeActive ? 1 : 0.22, transition: 'opacity 0.16s ease' }}>
                       <path
                         d={pathD}
                         fill="none"
@@ -225,14 +232,18 @@ export default function ServiceMapPanel({
                   const p = layout.pos[n.service_id]
                   if (!p) return null
                   const isSel = selectedNode?.service_id === n.service_id
+                  const isConnected = !hoveredId || hoveredId === n.service_id || edges.some((e) => (e.source_service_id === hoveredId && e.target_service_id === n.service_id) || (e.target_service_id === hoveredId && e.source_service_id === n.service_id))
                   const dotCol = STATUS_COLOR[n.status] || '#8e95a2'
                   const borderCol = isSel ? '#3b82f6' : n.status === 'critical' ? '#ef4444' : n.status === 'degraded' ? '#f59e0b' : '#23262f'
                   return (
                     <g
                       key={n.service_id}
                       className="topo-node"
+                      style={{ opacity: isConnected ? 1 : 0.3, transition: 'opacity 0.16s ease' }}
                       transform={`translate(${p.x}, ${p.y})`}
                       onClick={() => setSelectedId(n.service_id)}
+                      onMouseEnter={() => setHoveredId(n.service_id)}
+                      onMouseLeave={() => setHoveredId(null)}
                     >
                       <rect
                         width={layout.nodeW}

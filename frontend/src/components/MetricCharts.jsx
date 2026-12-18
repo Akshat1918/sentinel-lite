@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import {
   Area,
   AreaChart,
@@ -40,7 +40,7 @@ function ChartCard({ id, title, unit, data, dataKey, name, color, markers, lates
         <div className="chart-latest">{latestValue}</div>
       </div>
       <ResponsiveContainer width="100%" height={185}>
-        <AreaChart data={data} margin={{ top: 6, right: 10, bottom: 2, left: -12 }}>
+        <AreaChart data={data} syncId="sentinel-metrics" margin={{ top: 6, right: 10, bottom: 2, left: -12 }}>
           <defs>
             <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
               <stop offset="5%" stopColor={color} stopOpacity={0.22} />
@@ -84,20 +84,21 @@ function ChartCard({ id, title, unit, data, dataKey, name, color, markers, lates
   )
 }
 
-export default function MetricCharts({ metrics, alerts }) {
-  const data = useMemo(
-    () =>
-      metrics.map((m) => ({
-        t: new Date(m.timestamp).getTime(),
-        latency_ms: m.latency_ms,
-        error_rate_pct: m.error_rate_pct,
-        requests_per_min: m.requests_per_min,
-        cpu_pct: m.cpu_pct,
-        memory_pct: m.memory_pct,
-        requests: m.requests,
-      })),
-    [metrics],
-  )
+export default function MetricCharts({ metrics, alerts, paused, onTogglePause }) {
+  const [windowPts, setWindowPts] = useState(120)
+
+  const data = useMemo(() => {
+    const sliced = metrics.slice(-windowPts)
+    return sliced.map((m) => ({
+      t: new Date(m.timestamp).getTime(),
+      latency_ms: m.latency_ms,
+      error_rate_pct: m.error_rate_pct,
+      requests_per_min: m.requests_per_min,
+      cpu_pct: m.cpu_pct,
+      memory_pct: m.memory_pct,
+      requests: m.requests,
+    }))
+  }, [metrics, windowPts])
 
   const markers = useMemo(
     () =>
@@ -163,12 +164,26 @@ export default function MetricCharts({ metrics, alerts }) {
       <div className="section-head">
         <div>
           <div className="section-title">Metrics</div>
-          <div className="hint">Rolling {data.length} points · vertical dashed lines indicate anomaly alerts.</div>
+          <div className="hint">Synchronized hover across {data.length} points · vertical markers indicate anomaly alerts.</div>
         </div>
-        <div className="marker-legend">
-          <span className="legend-item"><span className="swatch swatch-high" />high</span>
-          <span className="legend-item"><span className="swatch swatch-medium" />medium</span>
-          <span className="legend-item"><span className="swatch swatch-low" />low</span>
+        <div className="head-actions">
+          <div className="marker-legend" style={{ marginRight: 6 }}>
+            <span className="legend-item"><span className="swatch swatch-high" />high</span>
+            <span className="legend-item"><span className="swatch swatch-medium" />medium</span>
+            <span className="legend-item"><span className="swatch swatch-low" />low</span>
+          </div>
+          <div className="filter-pills">
+            {[30, 60, 120].map((n) => (
+              <button key={n} type="button" className={`chip-btn ${windowPts === n ? 'active' : ''}`} onClick={() => setWindowPts(n)}>
+                {n} pts
+              </button>
+            ))}
+          </div>
+          {onTogglePause && (
+            <button type="button" className={`btn btn-small ${paused ? 'btn-accent' : 'btn-ghost'}`} onClick={onTogglePause}>
+              <Icon name={paused ? 'play' : 'stop'} size={12} />{paused ? 'Resume' : 'Pause'}
+            </button>
+          )}
         </div>
       </div>
 

@@ -4,6 +4,7 @@ import { fmtAge, fmtNum, fmtTime, pretty } from './format'
 import { useLiveStream } from './hooks/useLiveStream'
 import AlertFeed from './components/AlertFeed'
 import EvalCard from './components/EvalCard'
+import GuideDrawer from './components/GuideDrawer'
 import { Icon } from './components/Icons'
 import IncidentDetail from './components/IncidentDetail'
 import K8sPanel from './components/K8sPanel'
@@ -14,6 +15,26 @@ import SimControls from './components/SimControls'
 import ToastStack from './components/ToastStack'
 
 const MAX_POINTS = 120
+
+function Sparkline({ values, color = '#3b82f6' }) {
+  if (!values || values.length < 2) return null
+  const pts = values.slice(-24)
+  const min = Math.min(...pts)
+  const max = Math.max(...pts)
+  const span = max - min || 1
+  const coords = pts
+    .map((v, i) => {
+      const x = (i / (pts.length - 1)) * 72
+      const y = 18 - ((v - min) / span) * 14
+      return `${x.toFixed(1)},${y.toFixed(1)}`
+    })
+    .join(' ')
+  return (
+    <svg className="sparkline" width="72" height="20" viewBox="0 0 72 20" aria-hidden="true">
+      <polyline fill="none" stroke={color} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" points={coords} />
+    </svg>
+  )
+}
 
 const TAB_TITLES = {
   overview: 'Overview & Incidents',
@@ -136,6 +157,9 @@ export default function App() {
   const [activeTab, setActiveTab] = useState('overview')
   const [authMode, setAuthMode] = useState('login')
   const [pinnedTraceId, setPinnedTraceId] = useState('')
+  const [paused, setPaused] = useState(false)
+  const [liveTick, setLiveTick] = useState(0)
+  const [guideOpen, setGuideOpen] = useState(false)
   const [tickPulse, setTickPulse] = useState(false)
   const [toasts, setToasts] = useState([])
   const toastSeq = useRef(1)
@@ -247,23 +271,33 @@ export default function App() {
     if ((evt.type === 'metrics' || evt.type === 'alert' || evt.type === 'incident') && evt.data?.service_id !== serviceId) return
     switch (evt.type) {
       case 'metrics':
+        if (paused) return
         setMetrics((prev) => prev.some((m) => m.timestamp === evt.data.timestamp) ? prev : [...prev, evt.data].slice(-MAX_POINTS))
         setTickPulse(true)
         setTimeout(() => setTickPulse(false), 550)
         break
       case 'alert':
         setAlerts((prev) => [evt.data, ...prev.filter((a) => a.id !== evt.data.id)].slice(0, 50))
+        setLiveTick((n) => n + 1)
         pushToast(`Alert: ${pretty(evt.data.cause_type)}`, `Severity ${evt.data.severity} · z=${evt.data.anomaly_score}`, evt.data.severity === 'high' ? 'error' : 'info')
         break
       case 'incident':
         upsertIncident(evt.data)
+        setLiveTick((n) => n + 1)
         break
-      case 'metrics_batch': setMetrics(evt.data.slice(-MAX_POINTS)); break
+      case 'log':
+      case 'trace':
+      case 'health_signal':
+        setLiveTick((n) => n + 1)
+        break
+      case 'metrics_batch':
+        if (!paused) setMetrics(evt.data.slice(-MAX_POINTS))
+        break
       case 'alerts_batch': setAlerts(evt.data); break
       case 'incidents_batch': setIncidents(evt.data); break
       default: break
     }
-  }, [serviceId, upsertIncident, pushToast])
+  }, [serviceId, paused, upsertIncident, pushToast])
 
   const { mode } = useLiveStream(onEvent, refresh, serviceId)
 
@@ -312,12 +346,12 @@ export default function App() {
   }
 
   const statCells = [
-    { label: 'Throughput', value: `${fmtNum(latest?.requests_per_min, 0)} rpm`, sub: `Δ ${delta(latest?.requests_per_min, prev?.requests_per_min, 0)} · ${fmtNum(latest?.requests, 0)}/tick`, tone: latest?.requests_per_min > 120 ? 'warn' : 'neutral' },
-    { label: 'Latency', value: `${fmtNum(latest?.latency_ms, 0)} ms`, sub: `Δ ${delta(latest?.latency_ms, prev?.latency_ms, 0)} ms`, tone: latest?.latency_ms > 500 ? 'danger' : latest?.latency_ms > 300 ? 'warn' : 'neutral' },
-    { label: 'Error rate', value: `${fmtNum(latest?.error_rate_pct, 2)}%`, sub: `Δ ${delta(latest?.error_rate_pct, prev?.error_rate_pct, 2)}%`, tone: latest?.error_rate_pct > 8 ? 'danger' : latest?.error_rate_pct > 3 ? 'warn' : 'neutral' },
-    { label: 'CPU / Mem', value: `${fmtNum(latest?.cpu_pct, 0)}% / ${fmtNum(latest?.memory_pct, 0)}%`, sub: 'Container utilization', tone: (latest?.cpu_pct > 85 || latest?.memory_pct > 85) ? 'danger' : (latest?.cpu_pct > 75 || latest?.memory_pct > 75) ? 'warn' : 'good' },
+    { label: 'Throughput', value: `${fmtNum(latest?.requests_per_min, 0)} rpm`, sub: `Δ ${delta(latest?.requests_per_min, prev?.requests_per_min, 0)} · ${fmtNum(latest?.requests, 0)}/tick`, tone: latest?.requests_per_min > 120 ? 'warn' : 'neutral', spark: metrics.map((m) => Number(m.requests_per_min) || 0), sparkColor: '#3b82f6' },
+    { label: 'Latency', value: `${fmtNum(latest?.latency_ms, 0)} ms`, sub: `Δ ${delta(latest?.latency_ms, prev?.latency_ms, 0)} ms`, tone: latest?.latency_ms > 500 ? 'danger' : latest?.latency_ms > 300 ? 'warn' : 'neutral', spark: metrics.map((m) => Number(m.latency_ms) || 0), sparkColor: '#f59e0b' },
+    { label: 'Error rate', value: `${fmtNum(latest?.error_rate_pct, 2)}%`, sub: `Δ ${delta(latest?.error_rate_pct, prev?.error_rate_pct, 2)}%`, tone: latest?.error_rate_pct > 8 ? 'danger' : latest?.error_rate_pct > 3 ? 'warn' : 'neutral', spark: metrics.map((m) => Number(m.error_rate_pct) || 0), sparkColor: '#ef4444' },
+    { label: 'CPU / Mem', value: `${fmtNum(latest?.cpu_pct, 0)}% / ${fmtNum(latest?.memory_pct, 0)}%`, sub: 'Container utilization', tone: (latest?.cpu_pct > 85 || latest?.memory_pct > 85) ? 'danger' : (latest?.cpu_pct > 75 || latest?.memory_pct > 75) ? 'warn' : 'good', spark: metrics.map((m) => Number(m.cpu_pct) || 0), sparkColor: '#22c55e' },
     { label: 'Open incidents', value: String(openIncidents.length), sub: `${alerts.length} alerts · ${lastAlert ? fmtAge(lastAlert.event_ts) : 'none'}`, tone: highOpen > 0 ? 'danger' : openIncidents.length > 0 ? 'warn' : 'good' },
-    { label: 'Stream', value: mode, sub: latest ? `Updated ${fmtAge(latest.timestamp)}` : 'No points yet', tone: mode === 'live' ? 'good' : mode === 'polling' ? 'warn' : 'neutral' },
+    { label: 'Stream', value: paused ? 'paused' : mode, sub: latest ? `Updated ${fmtAge(latest.timestamp)}` : 'No points yet', tone: paused ? 'warn' : mode === 'live' ? 'good' : mode === 'polling' ? 'warn' : 'neutral' },
   ]
 
   const doAdmin = async (fn, okMsg) => {
@@ -438,6 +472,9 @@ export default function App() {
             <span className="mono subtle">
               {new Date(now).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour12: false })} IST
             </span>
+            <button type="button" className="btn btn-ghost btn-small" onClick={() => setGuideOpen(true)}>
+              ? Guide
+            </button>
           </div>
         </header>
 
@@ -448,7 +485,10 @@ export default function App() {
               <section className="stat-strip">
                 {statCells.map((c) => (
                   <div key={c.label} className={`stat-cell ${tickPulse ? 'tick-flash' : ''}`}>
-                    <div className="stat-lbl">{c.label}</div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                      <div className="stat-lbl">{c.label}</div>
+                      {c.spark && <Sparkline values={c.spark} color={c.sparkColor} />}
+                    </div>
                     <div className={`stat-val tone-${c.tone}`}>{c.value}</div>
                     <div className="stat-sub">{c.sub}</div>
                   </div>
@@ -471,10 +511,10 @@ export default function App() {
                 </section>
               )}
 
-              <MetricCharts metrics={metrics} alerts={alerts} />
+              <MetricCharts metrics={metrics} alerts={alerts} paused={paused} onTogglePause={() => setPaused((p) => !p)} />
 
               <section className="bottom">
-                <AlertFeed alerts={alerts} selectedIncidentId={detail?.incident?.id} onSelect={(id) => refreshDetail(id)} />
+                <AlertFeed alerts={alerts} incidents={incidents} selectedIncidentId={detail?.incident?.id} onSelect={(id) => refreshDetail(id)} />
                 <IncidentDetail
                   detail={detail}
                   canControl={canControl}
@@ -493,6 +533,7 @@ export default function App() {
               serviceId={serviceId}
               canControl={canControl}
               isAdmin={isAdmin}
+              liveTick={liveTick}
               onSelectIncident={openIncidentInOverview}
               onRefreshServices={refreshServices}
               onToast={pushToast}
@@ -506,6 +547,7 @@ export default function App() {
               serviceId={serviceId}
               serviceName={selectedService?.name}
               canControl={canControl}
+              liveTick={liveTick}
               onToast={pushToast}
             />
           )}
@@ -516,6 +558,7 @@ export default function App() {
               serviceId={serviceId}
               serviceName={selectedService?.name}
               canControl={canControl}
+              liveTick={liveTick}
               pinnedTraceId={pinnedTraceId}
               onClearPinnedTrace={() => setPinnedTraceId('')}
               onToast={pushToast}
@@ -733,6 +776,21 @@ export default function App() {
           )}
         </main>
       </div>
+
+      <GuideDrawer
+        open={guideOpen}
+        onClose={() => setGuideOpen(false)}
+        activeTab={activeTab}
+        serviceId={serviceId}
+        serviceName={selectedService?.name}
+        latest={latest}
+        openIncidents={openIncidents}
+        detail={detail}
+        canControl={canControl}
+        onNavigate={(tab) => { setActiveTab(tab); setGuideOpen(false) }}
+        onToast={pushToast}
+        onActivity={() => { refresh(); refreshServices() }}
+      />
 
       <ToastStack toasts={toasts} onDismiss={(id) => setToasts((prev) => prev.filter((t) => t.id !== id))} />
     </div>

@@ -7,6 +7,7 @@ export default function LogsTracesPanel({
   serviceId,
   serviceName,
   canControl,
+  liveTick,
   pinnedTraceId,
   onClearPinnedTrace,
   onToast,
@@ -93,6 +94,10 @@ export default function LogsTracesPanel({
     const timer = setInterval(() => { loadLogs(); loadTraces() }, 6000)
     return () => clearInterval(timer)
   }, [loadLogs, loadTraces])
+
+  useEffect(() => {
+    if (liveTick) { loadLogs(); loadTraces() }
+  }, [liveTick, loadLogs, loadTraces])
 
   const emitDemoBurst = async () => {
     if (!serviceId) return

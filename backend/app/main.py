@@ -1,6 +1,8 @@
 import asyncio
 import os
+import random
 from contextlib import asynccontextmanager
+from datetime import timedelta
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
@@ -15,10 +17,34 @@ from .services import pipeline  # noqa: F401
 from .services.auth import list_accessible_service_ids
 from .services.bootstrap import migrate, seed_demo
 from .services.k8s import render_prometheus_metrics
-from .services.simulator import simulator
+from .services.simulator import K8S_PODS, emit_correlated_telemetry, gen_normal, simulator
 from .services.ws_manager import ws_manager
 from .utils import decode_access_token, utcnow
-from .models import Service, User
+from .models import Metric, Service, User
+
+
+def _warm_start_demo_service(svc: Service):
+    """Pre-seed 25 normal baseline ticks on an empty DB so live charts and anomaly injections work immediately."""
+    rng = random.Random(SIM_SEED)
+    t0 = utcnow() - timedelta(seconds=75)
+    for idx in range(25):
+        pod_meta = K8S_PODS[idx % len(K8S_PODS)]
+        p = gen_normal(rng)
+        p.update({
+            "service_name": svc.name,
+            "service_id": svc.id,
+            "timestamp": t0 + timedelta(seconds=3 * idx),
+            "source": "simulator",
+            "cluster": pod_meta["cluster"],
+            "namespace": pod_meta["namespace"],
+            "pod_name": pod_meta["pod_name"],
+            "node_name": pod_meta["node_name"],
+            "trace_id": f"tr-init-{idx:02d}",
+            "request_id": f"req-init-{idx:02d}",
+        })
+        pipeline.ingest(p, service_id=svc.id, project_id=svc.project_id)
+        if idx in (23, 24):
+            emit_correlated_telemetry(svc.id, svc.name, p, [], rng, force_trace=True)
 
 
 @asynccontextmanager
@@ -31,9 +57,12 @@ async def lifespan(app):
         db = SessionLocal()
         try:
             svc = db.get(Service, demo["service_id"])
+            has_metrics = bool(svc and db.query(Metric.id).filter(Metric.service_id == svc.id).first())
         finally:
             db.close()
         if svc:
+            if not has_metrics:
+                _warm_start_demo_service(svc)
             await simulator.start(service_id=svc.id, service_name=svc.name, seed=SIM_SEED)
     yield
     await simulator.stop_all()

@@ -358,6 +358,48 @@ body {
 .stat-val.tone-danger { color: var(--red); }
 .stat-val.tone-good { color: var(--green); }
 .stat-sub { font-size: 11.5px; color: var(--muted-2); }
+.sparkline { display: block; opacity: 0.9; }
+
+/* Slide-over Operations Guide Drawer */
+.drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: rgba(0, 0, 0, 0.55);
+  display: flex;
+  justify-content: flex-end;
+  animation: viewFade 0.14s ease-out;
+}
+.drawer {
+  width: min(420px, 100vw);
+  height: 100%;
+  background: var(--surface);
+  border-left: 1px solid var(--border-strong);
+  display: flex;
+  flex-direction: column;
+}
+.drawer-head {
+  padding: 18px 20px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.drawer-body {
+  padding: 20px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.playbook-list {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 5px;
+  color: var(--muted);
+}
 
 /* Context Metadata Bar */
 .meta-bar {
