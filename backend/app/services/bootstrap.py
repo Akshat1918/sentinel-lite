@@ -132,6 +132,27 @@ def seed_demo():
         if not mem:
             db.add(Membership(org_id=org.id, user_id=admin.id, role="admin", created_at=utcnow()))
 
+        # Seed a read-only demo viewer user for public demo access
+        viewer = db.query(User).filter(User.email == "viewer@sentinel.local").first()
+        if not viewer:
+            viewer = User(
+                email="viewer@sentinel.local",
+                name="Demo Viewer",
+                password_hash=hash_password("viewer123"),
+                is_active=True,
+                created_at=utcnow(),
+            )
+            db.add(viewer)
+            db.flush()
+
+        v_mem = (
+            db.query(Membership)
+            .filter(Membership.org_id == org.id, Membership.user_id == viewer.id)
+            .first()
+        )
+        if not v_mem:
+            db.add(Membership(org_id=org.id, user_id=viewer.id, role="viewer", created_at=utcnow()))
+
         project = (
             db.query(Project)
             .filter(Project.org_id == org.id, Project.name == DEFAULT_PROJECT)

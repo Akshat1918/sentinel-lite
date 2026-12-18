@@ -26,14 +26,24 @@ const TAB_TITLES = {
 
 function AuthScreen({ onAuthed }) {
   const [mode, setMode] = useState('login')
-  const [email, setEmail] = useState('admin@sentinel.local')
-  const [password, setPassword] = useState('admin123')
-  const [name, setName] = useState('Admin')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [name, setName] = useState('')
   const [orgName, setOrgName] = useState('My Org')
   const [token, setResetToken] = useState('')
   const [msg, setMsg] = useState('')
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
+
+  const loginAsViewer = async () => {
+    setBusy(true); setErr(''); setMsg('')
+    try {
+      const r = await postJSON('/api/auth/login', { email: 'viewer@sentinel.local', password: 'viewer123' })
+      setToken(r.access_token); onAuthed(r)
+    } catch (e2) {
+      setErr(e2.message)
+    } finally { setBusy(false) }
+  }
 
   const submit = async (e) => {
     e.preventDefault()
@@ -69,6 +79,12 @@ function AuthScreen({ onAuthed }) {
         <h2>{mode === 'signup' ? 'Create account' : mode === 'reset' ? 'Reset password' : mode === 'confirm' ? 'Set new password' : 'Sign in'}</h2>
         <p className="hint" style={{ margin: 0 }}>Real-time service monitoring, Kubernetes discovery, logs, traces, and distributed RCA.</p>
 
+        {mode === 'login' && (
+          <button type="button" className="btn btn-accent" disabled={busy} onClick={loginAsViewer}>
+            {busy ? 'Opening demo…' : 'Open Read-Only Live Demo (Viewer)'}
+          </button>
+        )}
+
         <div className="filter-pills">
           <button type="button" className={`chip-btn ${mode === 'login' ? 'active' : ''}`} onClick={() => setMode('login')}>Sign in</button>
           <button type="button" className={`chip-btn ${mode === 'signup' ? 'active' : ''}`} onClick={() => setMode('signup')}>Sign up</button>
@@ -77,15 +93,15 @@ function AuthScreen({ onAuthed }) {
 
         {mode === 'signup' && (
           <>
-            <label>Name<input value={name} onChange={(e) => setName(e.target.value)} required /></label>
+            <label>Name<input value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" required /></label>
             <label>Organization<input value={orgName} onChange={(e) => setOrgName(e.target.value)} required /></label>
           </>
         )}
         {(mode === 'login' || mode === 'signup' || mode === 'reset') && (
-          <label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></label>
+          <label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" required /></label>
         )}
         {(mode === 'login' || mode === 'signup' || mode === 'confirm') && (
-          <label>{mode === 'confirm' ? 'New password' : 'Password'}<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required /></label>
+          <label>{mode === 'confirm' ? 'New password' : 'Password'}<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" required /></label>
         )}
         {mode === 'confirm' && <label>Reset token<input value={token} onChange={(e) => setResetToken(e.target.value)} required /></label>}
 
@@ -93,11 +109,11 @@ function AuthScreen({ onAuthed }) {
         {msg && <div className="active-inj">{msg}</div>}
 
         <button className="btn btn-primary" disabled={busy} type="submit">
-          {busy ? 'Please wait…' : mode === 'login' ? 'Continue' : mode === 'signup' ? 'Create account' : mode === 'reset' ? 'Request reset token' : 'Update password'}
+          {busy ? 'Please wait…' : mode === 'login' ? 'Sign in with email' : mode === 'signup' ? 'Create account' : mode === 'reset' ? 'Request reset token' : 'Update password'}
         </button>
 
         <div className="auth-links">
-          <span className="hint">Demo: <span className="mono">admin@sentinel.local / admin123</span></span>
+          <span className="hint">Public demo opens in read-only viewer mode.</span>
           {mode === 'reset' && <button type="button" className="link-btn" onClick={() => setMode('confirm')}>I have a token</button>}
         </div>
       </form>
@@ -398,6 +414,7 @@ export default function App() {
             <span className="crumb-muted mono">{selectedOrg?.name || 'Org'} / {selectedProject?.name || 'Project'} / {selectedService?.name || 'service'}</span>
           </div>
           <div className="topbar-right">
+            {role === 'viewer' && <span className="pill">Read-only demo</span>}
             <span className={`status-chip tone-${derivedStatus.tone}`}>
               <span className="status-dot" />{derivedStatus.label}
             </span>

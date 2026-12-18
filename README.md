@@ -2,6 +2,8 @@
 
 **Real-time anomaly detection, Kubernetes monitoring, log/trace correlation, and root-cause analysis (RCA) in one lightweight console.**
 
+**Live Demo:** https://sentinel-lite-oo6b.onrender.com/ *(click **Open Read-Only Live Demo (Viewer)** to explore safely without admin permissions)*
+
 Most monitoring tools tell you *that* something broke (`"CPU high"`). **SentinelLite** connects your **metrics, Kubernetes pods, structured logs, distributed traces, and service dependencies** to tell you **what broke, why it happened, what else it affects, and what to do next.**
 
 ---
