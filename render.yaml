@@ -16,4 +16,4 @@ services:
       - key: SENTINEL_SECRET_KEY
         generateValue: true
       - key: SENTINEL_ADMIN_PASSWORD
-        value: admin123
+        sync: false
