@@ -7,7 +7,7 @@ export default function ToastStack({ toasts, onDismiss }) {
       {toasts.map((t) => (
         <div key={t.id} className={`toast toast-${t.tone || 'info'}`}>
           <span className="toast-icon">
-            <Icon name={t.tone === 'error' ? 'alert' : t.tone === 'success' ? 'check' : 'sparkles'} size={15} />
+            <Icon name={t.tone === 'error' ? 'alert' : t.tone === 'success' ? 'check' : 'activity'} size={15} />
           </span>
           <div className="toast-body">
             <div className="toast-title">{t.title}</div>

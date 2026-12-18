@@ -1,11 +1,11 @@
-export function Icon({ name, size = 16, className = '' }) {
+export function Icon({ name, size = 15, className = '' }) {
   const props = {
     width: size,
     height: size,
     viewBox: '0 0 24 24',
     fill: 'none',
     stroke: 'currentColor',
-    strokeWidth: 2,
+    strokeWidth: 1.85,
     strokeLinecap: 'round',
     strokeLinejoin: 'round',
     className: `icon ${className}`,
@@ -15,6 +15,16 @@ export function Icon({ name, size = 16, className = '' }) {
   switch (name) {
     case 'activity':
       return <svg {...props}><polyline points="22 12 18 12 15 21 9 3 6 12 2 12" /></svg>
+    case 'network':
+      return (
+        <svg {...props}>
+          <rect x="16" y="16" width="6" height="6" rx="1" />
+          <rect x="2" y="16" width="6" height="6" rx="1" />
+          <rect x="9" y="2" width="6" height="6" rx="1" />
+          <path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3" />
+          <path d="M12 12V8" />
+        </svg>
+      )
     case 'boxes':
       return (
         <svg {...props}>
@@ -97,12 +107,6 @@ export function Icon({ name, size = 16, className = '' }) {
           <rect x="2" y="14" width="20" height="8" rx="2" ry="2" />
           <line x1="6" y1="6" x2="6.01" y2="6" />
           <line x1="6" y1="18" x2="6.01" y2="18" />
-        </svg>
-      )
-    case 'sparkles':
-      return (
-        <svg {...props}>
-          <path d="M12 3l1.9 5.8L20 10.5l-6.1 1.7L12 18l-1.9-5.8L4 10.5l6.1-1.7z" />
         </svg>
       )
     case 'play':

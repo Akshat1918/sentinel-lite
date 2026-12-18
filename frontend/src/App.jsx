@@ -9,10 +9,20 @@ import IncidentDetail from './components/IncidentDetail'
 import K8sPanel from './components/K8sPanel'
 import LogsTracesPanel from './components/LogsTracesPanel'
 import MetricCharts from './components/MetricCharts'
+import ServiceMapPanel from './components/ServiceMapPanel'
 import SimControls from './components/SimControls'
 import ToastStack from './components/ToastStack'
 
 const MAX_POINTS = 120
+
+const TAB_TITLES = {
+  overview: 'Overview & Incidents',
+  topology: 'Service Map & Distributed RCA',
+  k8s: 'Kubernetes & Scaling',
+  telemetry: 'Logs & Traces',
+  chaos: 'Simulator & Evaluation',
+  admin: 'Settings & Admin',
+}
 
 function AuthScreen({ onAuthed }) {
   const [mode, setMode] = useState('login')
@@ -51,16 +61,17 @@ function AuthScreen({ onAuthed }) {
 
   return (
     <div className="auth-wrap">
-      <div className="auth-aurora auth-aurora-1" />
-      <div className="auth-aurora auth-aurora-2" />
       <form className="card auth-card" onSubmit={submit}>
-        <div className="brand-mark"><span className="brand-dot" />SentinelLite</div>
-        <h2>{mode === 'signup' ? 'Create workspace' : mode === 'reset' ? 'Reset password' : mode === 'confirm' ? 'Set new password' : 'Observability Console'}</h2>
-        <p className="hint">Real-time anomaly detection, Kubernetes discovery, logs & trace waterfalls, and explainable RCA.</p>
+        <div className="brand-mark" style={{ padding: 0 }}>
+          <span className="brand-square">S</span>
+          <span>SentinelLite</span>
+        </div>
+        <h2>{mode === 'signup' ? 'Create account' : mode === 'reset' ? 'Reset password' : mode === 'confirm' ? 'Set new password' : 'Sign in'}</h2>
+        <p className="hint" style={{ margin: 0 }}>Real-time service monitoring, Kubernetes discovery, logs, traces, and distributed RCA.</p>
 
         <div className="filter-pills">
           <button type="button" className={`chip-btn ${mode === 'login' ? 'active' : ''}`} onClick={() => setMode('login')}>Sign in</button>
-          <button type="button" className={`chip-btn ${mode === 'signup' ? 'active' : ''}`} onClick={() => setMode('signup')}>Create account</button>
+          <button type="button" className={`chip-btn ${mode === 'signup' ? 'active' : ''}`} onClick={() => setMode('signup')}>Sign up</button>
           <button type="button" className={`chip-btn ${mode === 'reset' ? 'active' : ''}`} onClick={() => setMode('reset')}>Reset password</button>
         </div>
 
@@ -82,11 +93,11 @@ function AuthScreen({ onAuthed }) {
         {msg && <div className="active-inj">{msg}</div>}
 
         <button className="btn btn-primary" disabled={busy} type="submit">
-          {busy ? 'Authenticating…' : mode === 'login' ? 'Sign in to console' : mode === 'signup' ? 'Create account & org' : mode === 'reset' ? 'Request reset token' : 'Update password'}
+          {busy ? 'Please wait…' : mode === 'login' ? 'Continue' : mode === 'signup' ? 'Create account' : mode === 'reset' ? 'Request reset token' : 'Update password'}
         </button>
 
         <div className="auth-links">
-          <div className="hint">Demo admin: <span className="mono">admin@sentinel.local / admin123</span></div>
+          <span className="hint">Demo: <span className="mono">admin@sentinel.local / admin123</span></span>
           {mode === 'reset' && <button type="button" className="link-btn" onClick={() => setMode('confirm')}>I have a token</button>}
         </div>
       </form>
@@ -117,12 +128,10 @@ export default function App() {
   const [health, setHealth] = useState(null)
   const [now, setNow] = useState(Date.now())
 
-  // admin & dependencies state
   const [members, setMembers] = useState([])
   const [apiKeys, setApiKeys] = useState([])
   const [settings, setSettings] = useState(null)
   const [audit, setAudit] = useState([])
-  const [deps, setDeps] = useState([])
   const [adminMsg, setAdminMsg] = useState('')
   const [adminErr, setAdminErr] = useState('')
   const [newProject, setNewProject] = useState('')
@@ -131,18 +140,17 @@ export default function App() {
   const [newMemberRole, setNewMemberRole] = useState('member')
   const [newKeyName, setNewKeyName] = useState('Ingestion key')
   const [createdKey, setCreatedKey] = useState('')
-  const [depSource, setDepSource] = useState('')
-  const [depTarget, setDepTarget] = useState('')
-  const [depKind, setDepKind] = useState('http')
 
   const pushToast = useCallback((title, detailText = null, tone = 'info') => {
     const id = toastSeq.current++
     setToasts((prev) => [...prev.slice(-3), { id, title, detail: detailText, tone }])
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id))
-    }, 3600)
+    }, 3400)
   }, [])
 
+  const selectedOrg = orgs.find((o) => o.id === orgId) || null
+  const selectedProject = projects.find((p) => p.id === projectId) || null
   const selectedService = services.find((s) => s.id === serviceId) || null
   const canControl = role === 'admin' || role === 'member'
   const isAdmin = role === 'admin'
@@ -171,22 +179,19 @@ export default function App() {
     }).catch(() => {})
   }, [orgId, orgs]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => {
-    if (!projectId) { setServices([]); return }
+  const refreshServices = useCallback(() => {
+    if (!projectId) return
     getJSON(`/api/projects/${projectId}/services`).then((ss) => {
       setServices(ss)
       if (!serviceId && ss.length) setServiceId(ss[0].id)
-      if (ss.length >= 2) {
-        setDepSource((prev) => prev || String(ss[0].id))
-        setDepTarget((prev) => prev || String(ss[1].id))
-      } else if (ss.length === 1) {
-        setDepSource(String(ss[0].id))
-        setDepTarget(String(ss[0].id))
-      }
     }).catch(() => {})
+  }, [projectId, serviceId])
+
+  useEffect(() => {
+    if (!projectId) { setServices([]); return }
+    refreshServices()
     getJSON(`/api/projects/${projectId}/settings`).then(setSettings).catch(() => setSettings(null))
     getJSON(`/api/projects/${projectId}/api-keys`).then(setApiKeys).catch(() => setApiKeys([]))
-    getJSON(`/api/projects/${projectId}/dependencies`).then(setDeps).catch(() => setDeps([]))
   }, [projectId]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { if (orgId && isAdmin) getJSON(`/api/orgs/${orgId}/members`).then(setMembers).catch(() => setMembers([])) }, [orgId, isAdmin])
@@ -218,7 +223,7 @@ export default function App() {
       case 'metrics':
         setMetrics((prev) => prev.some((m) => m.timestamp === evt.data.timestamp) ? prev : [...prev, evt.data].slice(-MAX_POINTS))
         setTickPulse(true)
-        setTimeout(() => setTickPulse(false), 750)
+        setTimeout(() => setTickPulse(false), 550)
         break
       case 'alert':
         setAlerts((prev) => [evt.data, ...prev.filter((a) => a.id !== evt.data.id)].slice(0, 50))
@@ -252,6 +257,14 @@ export default function App() {
     setActiveTab('telemetry')
   }
 
+  const openIncidentInOverview = async (targetServiceId, incId) => {
+    if (targetServiceId && targetServiceId !== serviceId) {
+      setServiceId(targetServiceId)
+    }
+    setActiveTab('overview')
+    await refreshDetail(incId)
+  }
+
   const latest = metrics[metrics.length - 1]
   const prev = metrics[metrics.length - 2]
   const openIncidents = incidents.filter((i) => i.status !== 'resolved')
@@ -259,11 +272,11 @@ export default function App() {
   const lastAlert = alerts[0]
   const isStale = latest && now - new Date(latest.timestamp).getTime() > 15000
 
-  const derivedStatus = !health ? { label: 'Backend offline', tone: 'down', detail: 'Start the FastAPI backend on :8000, then refresh.' }
-    : highOpen > 0 ? { label: 'Critical incident', tone: 'danger', detail: `${openIncidents.length} open incident${openIncidents.length === 1 ? '' : 's'} (${highOpen} high severity).` }
-    : openIncidents.length > 0 ? { label: 'Degraded', tone: 'warn', detail: `${openIncidents.length} open incident${openIncidents.length === 1 ? '' : 's'} awaiting resolution.` }
-    : isStale ? { label: 'Waiting for stream', tone: 'warn', detail: 'No fresh metric received in the last 15s.' }
-    : { label: 'All systems operational', tone: 'ok', detail: 'Zero active incidents. Hybrid statistical + ML detection armed.' }
+  const derivedStatus = !health ? { label: 'Backend offline', tone: 'down' }
+    : highOpen > 0 ? { label: `${openIncidents.length} open (${highOpen} high)`, tone: 'danger' }
+    : openIncidents.length > 0 ? { label: `${openIncidents.length} degraded`, tone: 'warn' }
+    : isStale ? { label: 'Waiting for stream', tone: 'warn' }
+    : { label: 'Operational', tone: 'ok' }
 
   const delta = (cur, old, digits = 0) => {
     if (cur == null || old == null) return '—'
@@ -271,13 +284,13 @@ export default function App() {
     return `${d > 0 ? '+' : ''}${fmtNum(d, digits)}`
   }
 
-  const kpiCards = [
-    { label: 'Throughput', value: `${fmtNum(latest?.requests_per_min, 0)}`, unit: 'rpm', sub: `Δ ${delta(latest?.requests_per_min, prev?.requests_per_min, 0)} rpm · ${fmtNum(latest?.requests, 0)}/tick`, tone: latest?.requests_per_min > 120 ? 'warn' : 'neutral' },
-    { label: 'Latency', value: `${fmtNum(latest?.latency_ms, 0)}`, unit: 'ms', sub: `Δ ${delta(latest?.latency_ms, prev?.latency_ms, 0)} ms vs prev tick`, tone: latest?.latency_ms > 500 ? 'danger' : latest?.latency_ms > 300 ? 'warn' : 'neutral' },
-    { label: 'Error rate', value: `${fmtNum(latest?.error_rate_pct, 2)}%`, unit: '', sub: `Δ ${delta(latest?.error_rate_pct, prev?.error_rate_pct, 2)}% vs prev tick`, tone: latest?.error_rate_pct > 8 ? 'danger' : latest?.error_rate_pct > 3 ? 'warn' : 'neutral' },
-    { label: 'CPU / Mem', value: `${fmtNum(latest?.cpu_pct, 0)}%`, unit: `/ ${fmtNum(latest?.memory_pct, 0)}%`, sub: `Cluster resource utilization`, tone: (latest?.cpu_pct > 85 || latest?.memory_pct > 85) ? 'danger' : (latest?.cpu_pct > 75 || latest?.memory_pct > 75) ? 'warn' : 'good' },
-    { label: 'Open incidents', value: String(openIncidents.length), unit: '', sub: highOpen > 0 ? `${highOpen} high severity` : `${alerts.length} alerts in feed`, tone: highOpen > 0 ? 'danger' : openIncidents.length > 0 ? 'warn' : 'good' },
-    { label: 'Stream status', value: mode, unit: '', sub: latest ? `Fresh ${fmtAge(latest.timestamp)}` : 'No points yet', tone: mode === 'live' ? 'good' : mode === 'polling' ? 'warn' : 'neutral' },
+  const statCells = [
+    { label: 'Throughput', value: `${fmtNum(latest?.requests_per_min, 0)} rpm`, sub: `Δ ${delta(latest?.requests_per_min, prev?.requests_per_min, 0)} · ${fmtNum(latest?.requests, 0)}/tick`, tone: latest?.requests_per_min > 120 ? 'warn' : 'neutral' },
+    { label: 'Latency', value: `${fmtNum(latest?.latency_ms, 0)} ms`, sub: `Δ ${delta(latest?.latency_ms, prev?.latency_ms, 0)} ms`, tone: latest?.latency_ms > 500 ? 'danger' : latest?.latency_ms > 300 ? 'warn' : 'neutral' },
+    { label: 'Error rate', value: `${fmtNum(latest?.error_rate_pct, 2)}%`, sub: `Δ ${delta(latest?.error_rate_pct, prev?.error_rate_pct, 2)}%`, tone: latest?.error_rate_pct > 8 ? 'danger' : latest?.error_rate_pct > 3 ? 'warn' : 'neutral' },
+    { label: 'CPU / Mem', value: `${fmtNum(latest?.cpu_pct, 0)}% / ${fmtNum(latest?.memory_pct, 0)}%`, sub: 'Container utilization', tone: (latest?.cpu_pct > 85 || latest?.memory_pct > 85) ? 'danger' : (latest?.cpu_pct > 75 || latest?.memory_pct > 75) ? 'warn' : 'good' },
+    { label: 'Open incidents', value: String(openIncidents.length), sub: `${alerts.length} alerts · ${lastAlert ? fmtAge(lastAlert.event_ts) : 'none'}`, tone: highOpen > 0 ? 'danger' : openIncidents.length > 0 ? 'warn' : 'good' },
+    { label: 'Stream', value: mode, sub: latest ? `Updated ${fmtAge(latest.timestamp)}` : 'No points yet', tone: mode === 'live' ? 'good' : mode === 'polling' ? 'warn' : 'neutral' },
   ]
 
   const doAdmin = async (fn, okMsg) => {
@@ -305,415 +318,377 @@ export default function App() {
   }
 
   return (
-    <div className="app">
-      {/* Sticky Top Command Bar */}
-      <header className="topbar">
-        <div className="topbar-main">
-          <div className="brand-row">
-            <div className="brand-mark"><span className="brand-dot" />SentinelLite</div>
-            <span className={`status-pill tone-${derivedStatus.tone}`}><span className="status-dot" />{derivedStatus.label}</span>
-            <span className={`stream-pill ${mode === 'live' ? 'pill-on' : mode === 'polling' ? 'pill-warn' : 'pill-off'}`}>
-              <span className="dot" />{mode === 'live' ? 'WebSocket live' : mode === 'polling' ? 'Polling fallback' : 'Connecting…'}
-            </span>
-          </div>
+    <div className="shell">
+      {/* Left Navigation Sidebar */}
+      <aside className="sidebar">
+        <div className="brand-mark">
+          <span className="brand-square">S</span>
+          <span>SentinelLite</span>
+        </div>
 
-          <div className="header-meta">
-            <div className="tenant-selectors">
-              <div className="select-pill">
-                <span>Org</span>
-                <select value={orgId || ''} onChange={(e) => { setOrgId(Number(e.target.value)); setProjectId(null); setServiceId(null); setDetail(null) }}>
-                  {orgs.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
-                </select>
-              </div>
-              <div className="select-pill">
-                <span>Project</span>
-                <select value={projectId || ''} onChange={(e) => { setProjectId(Number(e.target.value)); setServiceId(null); setDetail(null) }}>
-                  {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                </select>
-              </div>
-              <div className="select-pill">
-                <span>Service</span>
-                <select value={serviceId || ''} onChange={(e) => { setServiceId(Number(e.target.value)); setDetail(null); setMetrics([]); setAlerts([]); setIncidents([]) }}>
-                  {services.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                </select>
-              </div>
-            </div>
+        <div className="scope-stack">
+          <label className="scope-field">
+            <span>Organization</span>
+            <select value={orgId || ''} onChange={(e) => { setOrgId(Number(e.target.value)); setProjectId(null); setServiceId(null); setDetail(null) }}>
+              {orgs.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+            </select>
+          </label>
+          <label className="scope-field">
+            <span>Project</span>
+            <select value={projectId || ''} onChange={(e) => { setProjectId(Number(e.target.value)); setServiceId(null); setDetail(null) }}>
+              {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+          </label>
+          <label className="scope-field">
+            <span>Service</span>
+            <select value={serviceId || ''} onChange={(e) => { setServiceId(Number(e.target.value)); setDetail(null); setMetrics([]); setAlerts([]); setIncidents([]) }}>
+              {services.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </select>
+          </label>
+        </div>
 
-            <div className="user-chip">
-              <span>{session.email}</span>
-              <span className="role-tag">{role}</span>
-            </div>
-            <button type="button" className="btn btn-ghost btn-small" onClick={logout} title="Sign out">
-              <Icon name="logout" size={14} />Logout
+        <div>
+          <div className="nav-group-label">Monitoring</div>
+          <div className="nav-list">
+            <button type="button" className={`nav-item ${activeTab === 'overview' ? 'active' : ''}`} onClick={() => setActiveTab('overview')}>
+              <span className="nav-item-left"><Icon name="activity" size={15} />Overview & Incidents</span>
+              {openIncidents.length > 0 && <span className="nav-count">{openIncidents.length}</span>}
+            </button>
+            <button type="button" className={`nav-item ${activeTab === 'topology' ? 'active' : ''}`} onClick={() => setActiveTab('topology')}>
+              <span className="nav-item-left"><Icon name="network" size={15} />Service Map & RCA</span>
+            </button>
+            <button type="button" className={`nav-item ${activeTab === 'k8s' ? 'active' : ''}`} onClick={() => setActiveTab('k8s')}>
+              <span className="nav-item-left"><Icon name="boxes" size={15} />Kubernetes & Scaling</span>
+            </button>
+            <button type="button" className={`nav-item ${activeTab === 'telemetry' ? 'active' : ''}`} onClick={() => setActiveTab('telemetry')}>
+              <span className="nav-item-left"><Icon name="trace" size={15} />Logs & Traces</span>
             </button>
           </div>
         </div>
 
-        <nav className="nav-tabs" aria-label="Workspace navigation">
-          <button type="button" className={`nav-tab ${activeTab === 'overview' ? 'active' : ''}`} onClick={() => setActiveTab('overview')}>
-            <Icon name="activity" size={15} />Overview & Incidents
-            {openIncidents.length > 0 && <span className={`nav-badge ${highOpen > 0 ? 'danger' : 'warn'}`}>{openIncidents.length}</span>}
-          </button>
-          <button type="button" className={`nav-tab ${activeTab === 'k8s' ? 'active' : ''}`} onClick={() => setActiveTab('k8s')}>
-            <Icon name="boxes" size={15} />Kubernetes & Scaling
-          </button>
-          <button type="button" className={`nav-tab ${activeTab === 'telemetry' ? 'active' : ''}`} onClick={() => setActiveTab('telemetry')}>
-            <Icon name="trace" size={15} />Logs & Traces
-          </button>
-          <button type="button" className={`nav-tab ${activeTab === 'chaos' ? 'active' : ''}`} onClick={() => setActiveTab('chaos')}>
-            <Icon name="zap" size={15} />Simulator & Eval
-          </button>
-          <button type="button" className={`nav-tab ${activeTab === 'admin' ? 'active' : ''}`} onClick={() => setActiveTab('admin')}>
-            <Icon name="settings" size={15} />Settings & Admin
-          </button>
-
-          <div className="nav-spacer" />
-          <div className="clock-chip">
-            {new Date(now).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour12: false })} IST
+        <div>
+          <div className="nav-group-label">Operations</div>
+          <div className="nav-list">
+            <button type="button" className={`nav-item ${activeTab === 'chaos' ? 'active' : ''}`} onClick={() => setActiveTab('chaos')}>
+              <span className="nav-item-left"><Icon name="zap" size={15} />Simulator & Eval</span>
+            </button>
+            <button type="button" className={`nav-item ${activeTab === 'admin' ? 'active' : ''}`} onClick={() => setActiveTab('admin')}>
+              <span className="nav-item-left"><Icon name="settings" size={15} />Settings & Admin</span>
+            </button>
           </div>
-        </nav>
-      </header>
+        </div>
 
-      {/* TAB 1: OVERVIEW & INCIDENTS */}
-      {activeTab === 'overview' && (
-        <div className="tab-panel">
-          <section className={`status-banner tone-${derivedStatus.tone} stagger-1`}>
-            <div className="status-banner-left">
-              <span className="status-banner-title">{derivedStatus.label}</span>
-              <span className="status-banner-detail">{derivedStatus.detail}</span>
-            </div>
-            <div className="status-banner-right">
-              <span>Backend: <strong>{health ? 'connected' : 'offline'}</strong></span>
-              <span>Service: <strong className="mono">{selectedService?.name || '—'}</strong></span>
-              <span>Last alert: <strong>{lastAlert ? `${pretty(lastAlert.cause_type)} · ${fmtAge(lastAlert.event_ts)}` : 'none'}</strong></span>
-            </div>
-          </section>
+        <div className="sidebar-foot">
+          <div className="user-row">
+            <span className="user-email" title={session.email}>{session.email}</span>
+            <span className="role-badge">{role}</span>
+          </div>
+          <button type="button" className="btn btn-ghost btn-small" onClick={logout} style={{ width: '100%' }}>
+            <Icon name="logout" size={13} />Sign out
+          </button>
+        </div>
+      </aside>
 
-          <section className="kpi-grid stagger-2">
-            {kpiCards.map((c) => (
-              <div key={c.label} className={`kpi-card tone-${c.tone} ${tickPulse ? 'pulse-tick' : ''}`}>
-                <div className="kpi-label">{c.label}</div>
-                <div className="kpi-value">
-                  {c.value} {c.unit && <span className="unit" style={{ fontSize: 13 }}>{c.unit}</span>}
-                </div>
-                <div className="kpi-sub">{c.sub}</div>
-              </div>
-            ))}
-          </section>
+      {/* Main Column */}
+      <div className="main-col">
+        <header className="topbar">
+          <div className="topbar-left">
+            <span className="crumb">{TAB_TITLES[activeTab]}</span>
+            <span className="crumb-sep">/</span>
+            <span className="crumb-muted mono">{selectedOrg?.name || 'Org'} / {selectedProject?.name || 'Project'} / {selectedService?.name || 'service'}</span>
+          </div>
+          <div className="topbar-right">
+            <span className={`status-chip tone-${derivedStatus.tone}`}>
+              <span className="status-dot" />{derivedStatus.label}
+            </span>
+            <span className={`status-chip ${mode === 'live' ? 'tone-ok' : mode === 'polling' ? 'tone-warn' : 'tone-down'}`}>
+              <span className="status-dot" />{mode === 'live' ? 'WS live' : mode === 'polling' ? 'Polling' : 'Connecting'}
+            </span>
+            <span className="mono subtle">
+              {new Date(now).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour12: false })} IST
+            </span>
+          </div>
+        </header>
 
-          {latest && (latest.pod_name || latest.namespace || latest.cluster || latest.trace_id) && (
-            <section className="context-strip stagger-2">
-              <div className="context-chips">
-                <span className="meta-label" style={{ color: 'var(--cyan)' }}>Live K8s & Trace Context</span>
-                {latest.cluster && <span className="ctx-chip"><span className="lbl">cluster</span><span className="mono">{latest.cluster}</span></span>}
-                {latest.namespace && <span className="ctx-chip"><span className="lbl">ns</span><span className="mono">{latest.namespace}</span></span>}
-                {latest.pod_name && <span className="ctx-chip"><span className="lbl">pod</span><span className="mono">{latest.pod_name}</span></span>}
-                {latest.node_name && <span className="ctx-chip"><span className="lbl">node</span><span className="mono">{latest.node_name}</span></span>}
-              </div>
-              {latest.trace_id && (
-                <button type="button" className="trace-link" onClick={() => openTraceInExplorer(latest.trace_id)}>
-                  <Icon name="trace" size={12} />Latest trace: {latest.trace_id}
-                </button>
+        <main className="workspace">
+          {/* OVERVIEW & INCIDENTS */}
+          {activeTab === 'overview' && (
+            <div className="tab-panel">
+              <section className="stat-strip">
+                {statCells.map((c) => (
+                  <div key={c.label} className={`stat-cell ${tickPulse ? 'tick-flash' : ''}`}>
+                    <div className="stat-lbl">{c.label}</div>
+                    <div className={`stat-val tone-${c.tone}`}>{c.value}</div>
+                    <div className="stat-sub">{c.sub}</div>
+                  </div>
+                ))}
+              </section>
+
+              {latest && (latest.pod_name || latest.namespace || latest.cluster || latest.trace_id) && (
+                <section className="meta-bar">
+                  <div className="meta-items">
+                    {latest.cluster && <span className="meta-kv"><span className="meta-k">Cluster</span><span className="meta-v">{latest.cluster}</span></span>}
+                    {latest.namespace && <span className="meta-kv"><span className="meta-k">Namespace</span><span className="meta-v">{latest.namespace}</span></span>}
+                    {latest.pod_name && <span className="meta-kv"><span className="meta-k">Pod</span><span className="meta-v">{latest.pod_name}</span></span>}
+                    {latest.node_name && <span className="meta-kv"><span className="meta-k">Node</span><span className="meta-v">{latest.node_name}</span></span>}
+                  </div>
+                  {latest.trace_id && (
+                    <button type="button" className="trace-link" onClick={() => openTraceInExplorer(latest.trace_id)}>
+                      <Icon name="trace" size={12} />Latest trace: {latest.trace_id}
+                    </button>
+                  )}
+                </section>
               )}
-            </section>
+
+              <MetricCharts metrics={metrics} alerts={alerts} />
+
+              <section className="bottom">
+                <AlertFeed alerts={alerts} selectedIncidentId={detail?.incident?.id} onSelect={(id) => refreshDetail(id)} />
+                <IncidentDetail
+                  detail={detail}
+                  canControl={canControl}
+                  onOpenTrace={openTraceInExplorer}
+                  onToast={pushToast}
+                  onChanged={() => { refresh(); if (detail) refreshDetail(detail.incident.id) }}
+                />
+              </section>
+            </div>
           )}
 
-          <div className="stagger-3">
-            <MetricCharts metrics={metrics} alerts={alerts} />
-          </div>
-
-          <section className="bottom stagger-4">
-            <AlertFeed alerts={alerts} selectedIncidentId={detail?.incident?.id} onSelect={(id) => refreshDetail(id)} />
-            <IncidentDetail
-              detail={detail}
+          {/* PHASE 5: SERVICE MAP & DISTRIBUTED RCA */}
+          {activeTab === 'topology' && (
+            <ServiceMapPanel
+              projectId={projectId}
+              serviceId={serviceId}
               canControl={canControl}
-              onOpenTrace={openTraceInExplorer}
+              isAdmin={isAdmin}
+              onSelectIncident={openIncidentInOverview}
+              onRefreshServices={refreshServices}
               onToast={pushToast}
-              onChanged={() => { refresh(); if (detail) refreshDetail(detail.incident.id) }}
             />
-          </section>
-        </div>
-      )}
+          )}
 
-      {/* TAB 2: KUBERNETES & SCALING */}
-      {activeTab === 'k8s' && (
-        <K8sPanel
-          projectId={projectId}
-          serviceId={serviceId}
-          serviceName={selectedService?.name}
-          canControl={canControl}
-          onToast={pushToast}
-        />
-      )}
-
-      {/* TAB 3: LOGS & TRACES */}
-      {activeTab === 'telemetry' && (
-        <LogsTracesPanel
-          serviceId={serviceId}
-          serviceName={selectedService?.name}
-          canControl={canControl}
-          pinnedTraceId={pinnedTraceId}
-          onClearPinnedTrace={() => setPinnedTraceId('')}
-          onToast={pushToast}
-        />
-      )}
-
-      {/* TAB 4: SIMULATOR & EVAL */}
-      {activeTab === 'chaos' && (
-        <div className="tab-panel">
-          <div className="section-head">
-            <div>
-              <div className="section-title">Anomaly Simulation & Detector Evaluation</div>
-              <div className="hint">Inject realistic failure profiles or run the 9-minute walk-forward detection benchmark.</div>
-            </div>
-          </div>
-          <section className="equal-grid stagger-1">
-            <SimControls
+          {/* PHASE 3: KUBERNETES & SCALING */}
+          {activeTab === 'k8s' && (
+            <K8sPanel
+              projectId={projectId}
               serviceId={serviceId}
               serviceName={selectedService?.name}
               canControl={canControl}
-              onActivity={refresh}
               onToast={pushToast}
             />
-            <EvalCard
-              serviceId={serviceId}
-              projectId={projectId}
-              canControl={canControl}
-              onToast={pushToast}
-            />
-          </section>
-        </div>
-      )}
-
-      {/* TAB 5: SETTINGS & ADMIN */}
-      {activeTab === 'admin' && (
-        <div className="tab-panel">
-          {adminErr && <div className="err">{adminErr}</div>}
-          {adminMsg && <div className="active-inj">{adminMsg}</div>}
-
-          <section className="card stagger-1">
-            <div className="card-head">
-              <span className="card-title-group"><Icon name="settings" size={16} />Project Thresholds & Service API Keys</span>
-              <span className="hint">{isAdmin ? 'Admin edit access' : 'Read-only for your role'}</span>
-            </div>
-            <div className="admin-grid">
-              <div>
-                <div className="section-label" style={{ marginTop: 0 }}>Detection thresholds & incident timers</div>
-                {settings && (
-                  <div className="settings-grid">
-                    {[
-                      ['z_flag', 'Z flag'], ['z_strong_single', 'Z strong single'], ['z_corroborate', 'Z corroborate'], ['if_min_corroborate', 'IF min corroborate'],
-                      ['z_strong', 'Z strong severity'], ['cooldown_seconds', 'Cooldown (s)'], ['merge_seconds', 'Merge (s)'], ['resolve_seconds', 'Auto-resolve (s)'],
-                    ].map(([k, label]) => (
-                      <label key={k} className="setting-field">
-                        <span>{label}</span>
-                        <input type="number" step="any" value={settings[k]} disabled={!isAdmin} onChange={(e) => setSettings({ ...settings, [k]: Number(e.target.value) })} />
-                      </label>
-                    ))}
-                  </div>
-                )}
-                {isAdmin && settings && (
-                  <button type="button" className="btn btn-primary btn-small" onClick={() => doAdmin(async () => { const s = await putJSON(`/api/projects/${projectId}/settings`, settings); setSettings(s) }, 'Detection settings saved')}>
-                    Save settings
-                  </button>
-                )}
-              </div>
-
-              <div>
-                <div className="section-label" style={{ marginTop: 0 }}>API keys (per service)</div>
-                <div className="hint" style={{ marginBottom: 10 }}>
-                  Authenticate <span className="mono">POST /api/metrics</span>, <span className="mono">/api/logs</span>, <span className="mono">/api/traces</span>, and <span className="mono">/api/k8s/health-signals</span> with header <span className="mono">X-API-Key</span>.
-                </div>
-                {isAdmin && (
-                  <div className="inline-form">
-                    <input value={newKeyName} onChange={(e) => setNewKeyName(e.target.value)} placeholder="Key name" />
-                    <button
-                      type="button"
-                      className="btn btn-primary btn-small"
-                      disabled={!serviceId}
-                      onClick={() => doAdmin(async () => {
-                        const r = await postJSON(`/api/projects/${projectId}/services/${serviceId}/api-keys`, { name: newKeyName })
-                        setCreatedKey(r.key)
-                        setApiKeys(await getJSON(`/api/projects/${projectId}/api-keys`))
-                      }, 'API key created')}
-                    >
-                      Create key for {selectedService?.name}
-                    </button>
-                  </div>
-                )}
-                {createdKey && (
-                  <div className="action-box" style={{ marginBottom: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                    <span>New key: <span className="mono">{createdKey}</span></span>
-                    <button type="button" className="btn btn-ghost btn-small" onClick={() => { navigator.clipboard.writeText(createdKey); pushToast('API key copied', null, 'success') }}>
-                      <Icon name="copy" size={13} />Copy
-                    </button>
-                  </div>
-                )}
-                <div className="table-wrap">
-                  <table className="matrix-table">
-                    <thead><tr><th>Name</th><th>Service</th><th>Prefix</th><th>Last used</th><th>Status</th><th /></tr></thead>
-                    <tbody>
-                      {apiKeys.map((k) => (
-                        <tr key={k.id}>
-                          <td>{k.name}</td>
-                          <td>{k.service_name || k.service_id}</td>
-                          <td className="mono">{k.key_prefix}</td>
-                          <td className="mono">{k.last_used_at ? fmtTime(k.last_used_at) : '—'}</td>
-                          <td><span className={`matrix-status ${k.revoked_at ? 'tone-danger' : 'ok'}`}>{k.revoked_at ? 'revoked' : 'active'}</span></td>
-                          <td>
-                            {isAdmin && !k.revoked_at && (
-                              <button type="button" className="btn btn-ghost btn-small" onClick={() => doAdmin(async () => { await postJSON(`/api/projects/${projectId}/api-keys/${k.id}/revoke`, {}); setApiKeys(await getJSON(`/api/projects/${projectId}/api-keys`)) }, 'Key revoked')}>
-                                Revoke
-                              </button>
-                            )}
-                          </td>
-                        </tr>
-                      ))}
-                      {apiKeys.length === 0 && <tr><td colSpan="6" className="hint">No API keys created yet.</td></tr>}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </div>
-          </section>
-
-          <section className="card stagger-2">
-            <div className="card-head">
-              <span className="card-title-group"><Icon name="trace" size={16} />Service Dependency Map (Blast Radius)</span>
-              <span className="hint">Defines upstream/downstream impact edges</span>
-            </div>
-            {isAdmin && services.length >= 2 && (
-              <div className="inline-form">
-                <select value={depSource} onChange={(e) => setDepSource(e.target.value)}>
-                  {services.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                </select>
-                <Icon name="arrow-right" size={14} />
-                <select value={depTarget} onChange={(e) => setDepTarget(e.target.value)}>
-                  {services.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                </select>
-                <select value={depKind} onChange={(e) => setDepKind(e.target.value)}>
-                  <option value="http">http</option>
-                  <option value="grpc">grpc</option>
-                  <option value="sql">sql</option>
-                  <option value="cache">cache</option>
-                </select>
-                <button
-                  type="button"
-                  className="btn btn-primary btn-small"
-                  onClick={() => doAdmin(async () => {
-                    await postJSON(`/api/projects/${projectId}/dependencies`, { source_service_id: Number(depSource), target_service_id: Number(depTarget), kind: depKind })
-                    setDeps(await getJSON(`/api/projects/${projectId}/dependencies`))
-                  }, 'Dependency edge added')}
-                >
-                  Add dependency
-                </button>
-              </div>
-            )}
-            <div className="table-wrap">
-              <table className="matrix-table">
-                <thead><tr><th>Upstream Source</th><th>Kind</th><th>Downstream Target</th><th /></tr></thead>
-                <tbody>
-                  {deps.map((d) => (
-                    <tr key={d.id}>
-                      <td className="mono">{d.source_service_name || d.source_service_id}</td>
-                      <td><span className="pill pill-violet">{d.kind}</span></td>
-                      <td className="mono">{d.target_service_name || d.target_service_id}</td>
-                      <td>
-                        {isAdmin && (
-                          <button type="button" className="btn btn-ghost btn-small" onClick={() => doAdmin(async () => { await delJSON(`/api/projects/${projectId}/dependencies/${d.id}`); setDeps(await getJSON(`/api/projects/${projectId}/dependencies`)) }, 'Dependency removed')}>
-                            Remove
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                  {deps.length === 0 && <tr><td colSpan="4" className="hint">No service dependencies mapped yet. Add a second service below to map edges.</td></tr>}
-                </tbody>
-              </table>
-            </div>
-          </section>
-
-          {isAdmin && (
-            <section className="card stagger-3">
-              <div className="card-head">
-                <span className="card-title-group"><Icon name="server" size={16} />Organization Admin · Projects, Services, Members & Audit Log</span>
-                <span className="pill pill-violet">RBAC: admin</span>
-              </div>
-              <div className="admin-grid">
-                <div>
-                  <div className="section-label" style={{ marginTop: 0 }}>Create project / service</div>
-                  <div className="inline-form">
-                    <input value={newProject} onChange={(e) => setNewProject(e.target.value)} placeholder="New project name" />
-                    <button type="button" className="btn btn-ghost btn-small" onClick={() => doAdmin(async () => { await postJSON(`/api/orgs/${orgId}/projects`, { name: newProject }); setNewProject(''); setProjects(await getJSON(`/api/orgs/${orgId}/projects`)) }, 'Project created')}>Add project</button>
-                  </div>
-                  <div className="inline-form">
-                    <input value={newService} onChange={(e) => setNewService(e.target.value)} placeholder="New service name" />
-                    <button type="button" className="btn btn-ghost btn-small" disabled={!projectId} onClick={() => doAdmin(async () => { await postJSON(`/api/projects/${projectId}/services`, { name: newService }); setNewService(''); setServices(await getJSON(`/api/projects/${projectId}/services`)) }, 'Service created')}>Add service</button>
-                  </div>
-
-                  <div className="section-label">Members & roles</div>
-                  <div className="inline-form">
-                    <input value={newMemberEmail} onChange={(e) => setNewMemberEmail(e.target.value)} placeholder="member@email" />
-                    <select value={newMemberRole} onChange={(e) => setNewMemberRole(e.target.value)}>
-                      <option value="admin">admin</option>
-                      <option value="member">member</option>
-                      <option value="viewer">viewer</option>
-                    </select>
-                    <button type="button" className="btn btn-ghost btn-small" onClick={() => doAdmin(async () => { await postJSON(`/api/orgs/${orgId}/members`, { email: newMemberEmail, role: newMemberRole }); setNewMemberEmail(''); setMembers(await getJSON(`/api/orgs/${orgId}/members`)) }, 'Member added')}>Add member</button>
-                  </div>
-                  <div className="table-wrap">
-                    <table className="matrix-table">
-                      <thead><tr><th>Email</th><th>Name</th><th>Role</th><th /></tr></thead>
-                      <tbody>
-                        {members.map((m) => (
-                          <tr key={m.id}>
-                            <td>{m.email}</td>
-                            <td>{m.name}</td>
-                            <td>
-                              <select value={m.role} onChange={(e) => doAdmin(async () => { await patchJSON(`/api/orgs/${orgId}/members/${m.user_id}`, { role: e.target.value }); setMembers(await getJSON(`/api/orgs/${orgId}/members`)) }, 'Role updated')}>
-                                <option value="admin">admin</option>
-                                <option value="member">member</option>
-                                <option value="viewer">viewer</option>
-                              </select>
-                            </td>
-                            <td>
-                              <button type="button" className="btn btn-ghost btn-small" onClick={() => doAdmin(async () => { await delJSON(`/api/orgs/${orgId}/members/${m.user_id}`); setMembers(await getJSON(`/api/orgs/${orgId}/members`)) }, 'Member removed')}>Remove</button>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-
-                <div>
-                  <div className="section-label" style={{ marginTop: 0 }}>Security & admin audit log</div>
-                  <div className="table-wrap" style={{ maxHeight: 420, overflowY: 'auto' }}>
-                    <table className="matrix-table">
-                      <thead><tr><th>Time</th><th>User</th><th>Action</th><th>Target</th></tr></thead>
-                      <tbody>
-                        {audit.map((a) => (
-                          <tr key={a.id}>
-                            <td className="mono">{fmtTime(a.created_at)}</td>
-                            <td>{a.user_email || '—'}</td>
-                            <td className="mono">{a.action}</td>
-                            <td className="mono">{a.target_type || ''}{a.target_id ? `#${a.target_id}` : ''}</td>
-                          </tr>
-                        ))}
-                        {audit.length === 0 && <tr><td colSpan="4" className="hint">No audit events recorded yet.</td></tr>}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              </div>
-            </section>
           )}
-        </div>
-      )}
 
-      <footer className="footer">
-        SentinelLite · Real-Time Anomaly Detection, Kubernetes Discovery, Logs & Traces · Times shown in IST, stored in UTC
-      </footer>
+          {/* PHASE 4: LOGS & TRACES */}
+          {activeTab === 'telemetry' && (
+            <LogsTracesPanel
+              serviceId={serviceId}
+              serviceName={selectedService?.name}
+              canControl={canControl}
+              pinnedTraceId={pinnedTraceId}
+              onClearPinnedTrace={() => setPinnedTraceId('')}
+              onToast={pushToast}
+            />
+          )}
+
+          {/* SIMULATOR & EVAL */}
+          {activeTab === 'chaos' && (
+            <div className="tab-panel">
+              <div className="section-head">
+                <div>
+                  <div className="section-title">Anomaly Simulator & Evaluation</div>
+                  <div className="hint">Inject failure scenarios or run the deterministic 540s detection benchmark.</div>
+                </div>
+              </div>
+              <section className="equal-grid">
+                <SimControls
+                  serviceId={serviceId}
+                  serviceName={selectedService?.name}
+                  canControl={canControl}
+                  onActivity={refresh}
+                  onToast={pushToast}
+                />
+                <EvalCard
+                  serviceId={serviceId}
+                  projectId={projectId}
+                  canControl={canControl}
+                  onToast={pushToast}
+                />
+              </section>
+            </div>
+          )}
+
+          {/* SETTINGS & ADMIN */}
+          {activeTab === 'admin' && (
+            <div className="tab-panel">
+              {adminErr && <div className="err">{adminErr}</div>}
+              {adminMsg && <div className="active-inj">{adminMsg}</div>}
+
+              <section className="card">
+                <div className="card-head">
+                  <span className="card-title"><Icon name="settings" size={15} />Project Thresholds & API Keys</span>
+                  <span className="hint">{isAdmin ? 'Admin access' : 'Read-only'}</span>
+                </div>
+                <div className="admin-grid">
+                  <div>
+                    <div className="section-label" style={{ marginTop: 0 }}>Detection settings</div>
+                    {settings && (
+                      <div className="settings-grid">
+                        {[
+                          ['z_flag', 'Z flag'], ['z_strong_single', 'Z strong single'], ['z_corroborate', 'Z corroborate'], ['if_min_corroborate', 'IF min corroborate'],
+                          ['z_strong', 'Z strong severity'], ['cooldown_seconds', 'Cooldown (s)'], ['merge_seconds', 'Merge (s)'], ['resolve_seconds', 'Auto-resolve (s)'],
+                        ].map(([k, label]) => (
+                          <label key={k} className="setting-field">
+                            <span>{label}</span>
+                            <input type="number" step="any" value={settings[k]} disabled={!isAdmin} onChange={(e) => setSettings({ ...settings, [k]: Number(e.target.value) })} />
+                          </label>
+                        ))}
+                      </div>
+                    )}
+                    {isAdmin && settings && (
+                      <button type="button" className="btn btn-primary btn-small" onClick={() => doAdmin(async () => { const s = await putJSON(`/api/projects/${projectId}/settings`, settings); setSettings(s) }, 'Settings saved')}>
+                        Save settings
+                      </button>
+                    )}
+                  </div>
+
+                  <div>
+                    <div className="section-label" style={{ marginTop: 0 }}>API keys (per service)</div>
+                    <div className="hint" style={{ marginBottom: 12 }}>
+                      Send header <span className="mono">X-API-Key</span> on <span className="mono">/api/metrics</span>, <span className="mono">/api/logs</span>, <span className="mono">/api/traces</span>, and <span className="mono">/api/k8s/health-signals</span>.
+                    </div>
+                    {isAdmin && (
+                      <div className="inline-form">
+                        <input value={newKeyName} onChange={(e) => setNewKeyName(e.target.value)} placeholder="Key name" />
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-small"
+                          disabled={!serviceId}
+                          onClick={() => doAdmin(async () => {
+                            const r = await postJSON(`/api/projects/${projectId}/services/${serviceId}/api-keys`, { name: newKeyName })
+                            setCreatedKey(r.key)
+                            setApiKeys(await getJSON(`/api/projects/${projectId}/api-keys`))
+                          }, 'API key created')}
+                        >
+                          Create key ({selectedService?.name})
+                        </button>
+                      </div>
+                    )}
+                    {createdKey && (
+                      <div className="action-box" style={{ marginBottom: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                        <span>New key: <span className="mono">{createdKey}</span></span>
+                        <button type="button" className="btn btn-ghost btn-small" onClick={() => { navigator.clipboard.writeText(createdKey); pushToast('API key copied', null, 'success') }}>
+                          <Icon name="copy" size={13} />Copy
+                        </button>
+                      </div>
+                    )}
+                    <div className="table-wrap">
+                      <table className="matrix-table">
+                        <thead><tr><th>Name</th><th>Service</th><th>Prefix</th><th>Last used</th><th>Status</th><th /></tr></thead>
+                        <tbody>
+                          {apiKeys.map((k) => (
+                            <tr key={k.id}>
+                              <td>{k.name}</td>
+                              <td>{k.service_name || k.service_id}</td>
+                              <td className="mono">{k.key_prefix}</td>
+                              <td className="mono">{k.last_used_at ? fmtTime(k.last_used_at) : '—'}</td>
+                              <td><span className={`matrix-status ${k.revoked_at ? 'tone-danger' : 'ok'}`}>{k.revoked_at ? 'revoked' : 'active'}</span></td>
+                              <td>
+                                {isAdmin && !k.revoked_at && (
+                                  <button type="button" className="btn btn-ghost btn-small" onClick={() => doAdmin(async () => { await postJSON(`/api/projects/${projectId}/api-keys/${k.id}/revoke`, {}); setApiKeys(await getJSON(`/api/projects/${projectId}/api-keys`)) }, 'Key revoked')}>
+                                    Revoke
+                                  </button>
+                                )}
+                              </td>
+                            </tr>
+                          ))}
+                          {apiKeys.length === 0 && <tr><td colSpan="6" className="hint">No API keys created.</td></tr>}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              {isAdmin && (
+                <section className="card">
+                  <div className="card-head">
+                    <span className="card-title"><Icon name="server" size={15} />Organization · Projects, Services, Members & Audit Log</span>
+                    <span className="pill">RBAC: admin</span>
+                  </div>
+                  <div className="admin-grid">
+                    <div>
+                      <div className="section-label" style={{ marginTop: 0 }}>Create project / service</div>
+                      <div className="inline-form">
+                        <input value={newProject} onChange={(e) => setNewProject(e.target.value)} placeholder="New project name" />
+                        <button type="button" className="btn btn-ghost btn-small" onClick={() => doAdmin(async () => { await postJSON(`/api/orgs/${orgId}/projects`, { name: newProject }); setNewProject(''); setProjects(await getJSON(`/api/orgs/${orgId}/projects`)) }, 'Project created')}>Add project</button>
+                      </div>
+                      <div className="inline-form">
+                        <input value={newService} onChange={(e) => setNewService(e.target.value)} placeholder="New service name" />
+                        <button type="button" className="btn btn-ghost btn-small" disabled={!projectId} onClick={() => doAdmin(async () => { await postJSON(`/api/projects/${projectId}/services`, { name: newService }); setNewService(''); setServices(await getJSON(`/api/projects/${projectId}/services`)) }, 'Service created')}>Add service</button>
+                      </div>
+
+                      <div className="section-label">Members & roles</div>
+                      <div className="inline-form">
+                        <input value={newMemberEmail} onChange={(e) => setNewMemberEmail(e.target.value)} placeholder="member@email" />
+                        <select value={newMemberRole} onChange={(e) => setNewMemberRole(e.target.value)}>
+                          <option value="admin">admin</option>
+                          <option value="member">member</option>
+                          <option value="viewer">viewer</option>
+                        </select>
+                        <button type="button" className="btn btn-ghost btn-small" onClick={() => doAdmin(async () => { await postJSON(`/api/orgs/${orgId}/members`, { email: newMemberEmail, role: newMemberRole }); setNewMemberEmail(''); setMembers(await getJSON(`/api/orgs/${orgId}/members`)) }, 'Member added')}>Add member</button>
+                      </div>
+                      <div className="table-wrap">
+                        <table className="matrix-table">
+                          <thead><tr><th>Email</th><th>Name</th><th>Role</th><th /></tr></thead>
+                          <tbody>
+                            {members.map((m) => (
+                              <tr key={m.id}>
+                                <td>{m.email}</td>
+                                <td>{m.name}</td>
+                                <td>
+                                  <select value={m.role} onChange={(e) => doAdmin(async () => { await patchJSON(`/api/orgs/${orgId}/members/${m.user_id}`, { role: e.target.value }); setMembers(await getJSON(`/api/orgs/${orgId}/members`)) }, 'Role updated')}>
+                                    <option value="admin">admin</option>
+                                    <option value="member">member</option>
+                                    <option value="viewer">viewer</option>
+                                  </select>
+                                </td>
+                                <td>
+                                  <button type="button" className="btn btn-ghost btn-small" onClick={() => doAdmin(async () => { await delJSON(`/api/orgs/${orgId}/members/${m.user_id}`); setMembers(await getJSON(`/api/orgs/${orgId}/members`)) }, 'Member removed')}>Remove</button>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+
+                    <div>
+                      <div className="section-label" style={{ marginTop: 0 }}>Audit log</div>
+                      <div className="table-wrap" style={{ maxHeight: 420, overflowY: 'auto' }}>
+                        <table className="matrix-table">
+                          <thead><tr><th>Time</th><th>User</th><th>Action</th><th>Target</th></tr></thead>
+                          <tbody>
+                            {audit.map((a) => (
+                              <tr key={a.id}>
+                                <td className="mono">{fmtTime(a.created_at)}</td>
+                                <td>{a.user_email || '—'}</td>
+                                <td className="mono">{a.action}</td>
+                                <td className="mono">{a.target_type || ''}{a.target_id ? `#${a.target_id}` : ''}</td>
+                              </tr>
+                            ))}
+                            {audit.length === 0 && <tr><td colSpan="4" className="hint">No audit events recorded yet.</td></tr>}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  </div>
+                </section>
+              )}
+            </div>
+          )}
+        </main>
+      </div>
 
       <ToastStack toasts={toasts} onDismiss={(id) => setToasts((prev) => prev.filter((t) => t.id !== id))} />
     </div>

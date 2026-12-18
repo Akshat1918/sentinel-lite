@@ -13,17 +13,15 @@ import {
 import { fmtFull, fmtNum, fmtTick } from '../format'
 import { Icon } from './Icons'
 
-const SEV_COLOR = { high: '#f43f5e', medium: '#f59e0b', low: '#38bdf8' }
+const SEV_COLOR = { high: '#ef4444', medium: '#f59e0b', low: '#3b82f6' }
 const fmtTime = fmtTick
 
 const tooltipStyle = {
-  background: 'rgba(8, 13, 24, 0.95)',
-  border: '1px solid rgba(56, 189, 248, 0.30)',
-  borderRadius: 11,
+  background: '#111318',
+  border: '1px solid #323746',
+  borderRadius: 8,
   fontSize: 12,
-  color: '#f8fafc',
-  boxShadow: '0 12px 32px rgba(0, 0, 0, 0.5)',
-  backdropFilter: 'blur(12px)',
+  color: '#f4f4f5',
 }
 
 function ChartCard({ id, title, unit, data, dataKey, name, color, markers, latestValue }) {
@@ -36,47 +34,47 @@ function ChartCard({ id, title, unit, data, dataKey, name, color, markers, lates
     <div className="card chart-card">
       <div className="chart-head">
         <div className="chart-title">
-          <span className="swatch" style={{ background: color, borderRadius: '50%' }} />
+          <span className="swatch" style={{ background: color }} />
           {title} <span className="unit">{unit}</span>
         </div>
         <div className="chart-latest">{latestValue}</div>
       </div>
-      <ResponsiveContainer width="100%" height={190}>
-        <AreaChart data={data} margin={{ top: 8, right: 12, bottom: 2, left: -12 }}>
+      <ResponsiveContainer width="100%" height={185}>
+        <AreaChart data={data} margin={{ top: 6, right: 10, bottom: 2, left: -12 }}>
           <defs>
             <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="5%" stopColor={color} stopOpacity={0.34} />
-              <stop offset="95%" stopColor={color} stopOpacity={0.02} />
+              <stop offset="5%" stopColor={color} stopOpacity={0.22} />
+              <stop offset="95%" stopColor={color} stopOpacity={0.01} />
             </linearGradient>
           </defs>
-          <CartesianGrid stroke="rgba(148, 163, 184, 0.09)" strokeDasharray="3 3" vertical={false} />
+          <CartesianGrid stroke="#23262f" strokeDasharray="3 3" vertical={false} />
           <XAxis
             dataKey="t"
             type="number"
             domain={['dataMin', 'dataMax']}
             tickFormatter={fmtTime}
-            tick={{ fill: '#94a3b8', fontSize: 11 }}
-            stroke="rgba(148, 163, 184, 0.16)"
+            tick={{ fill: '#8e95a2', fontSize: 11 }}
+            stroke="#23262f"
             minTickGap={44}
           />
-          <YAxis tick={{ fill: '#94a3b8', fontSize: 11 }} stroke="rgba(148, 163, 184, 0.16)" width={50} />
+          <YAxis tick={{ fill: '#8e95a2', fontSize: 11 }} stroke="#23262f" width={48} />
           <Tooltip
             contentStyle={tooltipStyle}
             labelFormatter={(v) => `${fmtFull(v)} IST`}
             formatter={(v) => [v, name]}
           />
           {visible.map((m) => (
-            <ReferenceLine key={m.id} x={m.t} stroke={m.color} strokeDasharray="4 4" strokeWidth={1.4} strokeOpacity={0.85} />
+            <ReferenceLine key={m.id} x={m.t} stroke={m.color} strokeDasharray="4 4" strokeWidth={1.3} strokeOpacity={0.85} />
           ))}
           <Area
             type="monotone"
             dataKey={dataKey}
             name={name}
             stroke={color}
-            strokeWidth={2.2}
+            strokeWidth={1.9}
             fill={`url(#${gradId})`}
             dot={false}
-            activeDot={{ r: 4, strokeWidth: 2, stroke: '#050810', fill: color }}
+            activeDot={{ r: 3.5, strokeWidth: 1.5, stroke: '#090a0d', fill: color }}
             isAnimationActive={false}
             connectNulls
           />
@@ -106,7 +104,7 @@ export default function MetricCharts({ metrics, alerts }) {
       alerts.map((a) => ({
         id: a.id,
         t: new Date(a.event_ts).getTime(),
-        color: SEV_COLOR[a.severity] || '#94a3b8',
+        color: SEV_COLOR[a.severity] || '#8e95a2',
       })),
     [alerts],
   )
@@ -143,8 +141,8 @@ export default function MetricCharts({ metrics, alerts }) {
     return (
       <div className="card">
         <div className="empty empty-state">
-          <div className="empty-title">Waiting for live telemetry…</div>
-          <div>The simulator autostarts with the backend. Charts will stream automatically on the next 3s tick.</div>
+          <div className="empty-title">Waiting for metrics…</div>
+          <div>Charts will populate automatically on the next 3-second tick.</div>
         </div>
       </div>
     )
@@ -164,8 +162,8 @@ export default function MetricCharts({ metrics, alerts }) {
     <div className="charts-wrap">
       <div className="section-head">
         <div>
-          <div className="section-title">Live Telemetry Streams</div>
-          <div className="hint">Rolling {data.length} points · vertical markers pinpoint anomaly detections.</div>
+          <div className="section-title">Metrics</div>
+          <div className="hint">Rolling {data.length} points · vertical dashed lines indicate anomaly alerts.</div>
         </div>
         <div className="marker-legend">
           <span className="legend-item"><span className="swatch swatch-high" />high</span>
@@ -174,19 +172,19 @@ export default function MetricCharts({ metrics, alerts }) {
         </div>
       </div>
 
-      <div className="charts-grid charts-grid-6">
-        <ChartCard id="lat" title="Latency" unit="ms" data={data} markers={markers} dataKey="latency_ms" name="Latency (ms)" color="#fb923c" latestValue={`${fmtNum(last.latency_ms, 0)} ms`} />
-        <ChartCard id="err" title="Error rate" unit="%" data={data} markers={markers} dataKey="error_rate_pct" name="Error %" color="#f43f5e" latestValue={`${fmtNum(last.error_rate_pct, 2)}%`} />
-        <ChartCard id="rpm" title="Throughput" unit="req / min" data={data} markers={markers} dataKey="requests_per_min" name="Req/min" color="#22d3ee" latestValue={`${fmtNum(last.requests_per_min, 0)} rpm`} />
-        <ChartCard id="req" title="Tick volume" unit="req / 3s" data={data} markers={markers} dataKey="requests" name="Requests" color="#818cf8" latestValue={`${fmtNum(last.requests, 0)} / tick`} />
-        <ChartCard id="cpu" title="CPU" unit="%" data={data} markers={markers} dataKey="cpu_pct" name="CPU %" color="#10b981" latestValue={`${fmtNum(last.cpu_pct, 1)}%`} />
-        <ChartCard id="mem" title="Memory" unit="%" data={data} markers={markers} dataKey="memory_pct" name="Memory %" color="#a78bfa" latestValue={`${fmtNum(last.memory_pct, 1)}%`} />
+      <div className="charts-grid">
+        <ChartCard id="lat" title="Latency" unit="ms" data={data} markers={markers} dataKey="latency_ms" name="Latency (ms)" color="#f59e0b" latestValue={`${fmtNum(last.latency_ms, 0)} ms`} />
+        <ChartCard id="err" title="Error rate" unit="%" data={data} markers={markers} dataKey="error_rate_pct" name="Error %" color="#ef4444" latestValue={`${fmtNum(last.error_rate_pct, 2)}%`} />
+        <ChartCard id="rpm" title="Throughput" unit="req / min" data={data} markers={markers} dataKey="requests_per_min" name="Req/min" color="#3b82f6" latestValue={`${fmtNum(last.requests_per_min, 0)} rpm`} />
+        <ChartCard id="req" title="Tick volume" unit="req / 3s" data={data} markers={markers} dataKey="requests" name="Requests" color="#14b8a6" latestValue={`${fmtNum(last.requests, 0)} / tick`} />
+        <ChartCard id="cpu" title="CPU" unit="%" data={data} markers={markers} dataKey="cpu_pct" name="CPU %" color="#22c55e" latestValue={`${fmtNum(last.cpu_pct, 1)}%`} />
+        <ChartCard id="mem" title="Memory" unit="%" data={data} markers={markers} dataKey="memory_pct" name="Memory %" color="#8b5cf6" latestValue={`${fmtNum(last.memory_pct, 1)}%`} />
       </div>
 
       <div className="card">
         <div className="card-head">
-          <span className="card-title-group"><Icon name="activity" size={16} />Signal Baseline Matrix</span>
-          <span className="hint">Current vs rolling window ({data.length} points)</span>
+          <span className="card-title"><Icon name="activity" size={15} />Signal Baseline Summary</span>
+          <span className="hint">{data.length} samples</span>
         </div>
         <div className="matrix-wrap">
           <table className="matrix-table">
@@ -197,13 +195,13 @@ export default function MetricCharts({ metrics, alerts }) {
                 <th>Rolling Avg</th>
                 <th>Peak</th>
                 <th>Tick Delta</th>
-                <th>Health</th>
+                <th>Status</th>
               </tr>
             </thead>
             <tbody>
               {matrix.map((r) => (
                 <tr key={r.name}>
-                  <td style={{ fontWeight: 600 }}>{r.name}</td>
+                  <td style={{ fontWeight: 500 }}>{r.name}</td>
                   <td className="mono">{r.current}</td>
                   <td className="mono">{r.avg}</td>
                   <td className="mono">{r.peak}</td>

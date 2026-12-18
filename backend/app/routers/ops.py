@@ -26,6 +26,7 @@ from ..services.auth import (
 )
 from ..services.correlation import build_incident_correlation
 from ..services.k8s import build_scaling_suggestion, discover_k8s_topology
+from ..services.topology import build_project_topology, get_project_feedback_stats
 from ..services.ws_manager import ws_manager
 from ..utils import as_utc, decode_access_token, utcnow
 
@@ -187,6 +188,28 @@ def add_feedback(incident_id: int, payload: FeedbackIn, user: User = Depends(get
     db.commit()
     db.refresh(row)
     return serializers.feedback_dict(row)
+
+
+@router.get("/incidents/{incident_id}/feedback")
+def list_incident_feedback(incident_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    inc = db.get(Incident, incident_id)
+    if not inc or not inc.project_id:
+        raise HTTPException(status_code=404, detail="Incident not found")
+    require_project_role(db, user, inc.project_id, "viewer")
+    rows = db.query(IncidentFeedback).filter(IncidentFeedback.incident_id == incident_id).order_by(IncidentFeedback.id.desc()).all()
+    return [serializers.feedback_dict(r) for r in rows]
+
+
+@router.get("/projects/{project_id}/topology")
+def project_topology(project_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    require_project_role(db, user, project_id, "viewer")
+    return build_project_topology(db, project_id)
+
+
+@router.get("/projects/{project_id}/rca/feedback-stats")
+def project_feedback_stats(project_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    require_project_role(db, user, project_id, "viewer")
+    return get_project_feedback_stats(db, project_id)
 
 
 @router.get("/projects/{project_id}/k8s/overview")

@@ -1,12 +1,13 @@
 import json
+from collections import deque
 from datetime import timedelta
 
 from sqlalchemy import desc, or_
 
-from ..models import Alert, HealthSignal, Incident, LogEvent, Metric, Service, ServiceDependency, TraceSpan
+from ..models import Alert, HealthSignal, Incident, LogEvent, Service, ServiceDependency, TraceSpan
 from ..routers.logs import normalize_log_pattern
 from ..utils import as_utc, iso
-from .rca import confidence_score, playbook_for
+from .rca import confidence_breakdown, playbook_for
 
 
 def _window(ts, seconds=300):
@@ -72,6 +73,31 @@ def _extract_error_patterns(logs: list[LogEvent], limit=5):
     return sorted(groups.values(), key=lambda x: -x["count"])[:limit]
 
 
+def _bfs_graph(edges: list[tuple[int, int, str]], start_id: int, names: dict[int, str], reverse: bool = False):
+    adj = {}
+    for src, tgt, kind in edges:
+        u, v = (tgt, src) if reverse else (src, tgt)
+        adj.setdefault(u, []).append((v, kind))
+
+    visited = {start_id}
+    q = deque([(start_id, 0, [names.get(start_id, str(start_id))])])
+    direct = []
+    all_nodes = []
+    while q:
+        cur, hop, path = q.popleft()
+        for nxt, kind in adj.get(cur, []):
+            if nxt in visited:
+                continue
+            visited.add(nxt)
+            nxt_name = names.get(nxt, str(nxt))
+            entry = {"service_id": nxt, "service_name": nxt_name, "kind": kind, "hops": hop + 1, "path": path + [nxt_name]}
+            if hop == 0:
+                direct.append(entry)
+            all_nodes.append(entry)
+            q.append((nxt, hop + 1, path + [nxt_name]))
+    return direct, all_nodes
+
+
 def build_incident_correlation(db, incident: Incident, latest_alert: Alert | None = None):
     ts = as_utc(incident.last_seen_at)
     alert_rows = (
@@ -99,30 +125,16 @@ def build_incident_correlation(db, incident: Incident, latest_alert: Alert | Non
         if t.trace_id:
             trace_ids.add(t.trace_id)
 
-    # Dependency / blast radius
-    deps = (
-        db.query(ServiceDependency, Service.name)
-        .join(Service, Service.id == ServiceDependency.target_service_id)
-        .filter(
-            ServiceDependency.project_id == incident.project_id,
-            ServiceDependency.source_service_id == incident.service_id,
-        )
-        .all()
-    )
-    downstream = [{"service_id": d.target_service_id, "service_name": name, "kind": d.kind} for d, name in deps]
+    # Multi-hop graph traversal over project ServiceDependency edges
+    svc_rows = db.query(Service).filter(Service.project_id == incident.project_id).all()
+    names = {s.id: s.name for s in svc_rows}
+    dep_rows = db.query(ServiceDependency).filter(ServiceDependency.project_id == incident.project_id).all()
+    edges = [(d.source_service_id, d.target_service_id, d.kind) for d in dep_rows]
 
-    upstream_rows = (
-        db.query(ServiceDependency, Service.name)
-        .join(Service, Service.id == ServiceDependency.source_service_id)
-        .filter(
-            ServiceDependency.project_id == incident.project_id,
-            ServiceDependency.target_service_id == incident.service_id,
-        )
-        .all()
-    )
-    upstream = [{"service_id": d.source_service_id, "service_name": name, "kind": d.kind} for d, name in upstream_rows]
+    downstream, transitive_downstream = _bfs_graph(edges, incident.service_id, names, reverse=False)
+    upstream, transitive_upstream = _bfs_graph(edges, incident.service_id, names, reverse=True)
 
-    # Same-time incidents on related services
+    # Same-time incidents across project services
     start, end = _window(ts, seconds=300)
     related = (
         db.query(Incident)
@@ -134,35 +146,52 @@ def build_incident_correlation(db, incident: Incident, latest_alert: Alert | Non
             Incident.status.in_(("open", "ack", "resolved")),
         )
         .order_by(desc(Incident.last_seen_at))
-        .limit(10)
+        .limit(20)
         .all()
     )
     related_payload = []
-    upstream_names = {u["service_name"] for u in upstream}
-    downstream_names = {d["service_name"] for d in downstream}
+    upstream_map = {u["service_id"]: u for u in transitive_upstream}
+    downstream_map = {d["service_id"]: d for d in transitive_downstream}
+
     for r in related:
         relation = "same_project"
-        if r.service_name in upstream_names:
+        hops = None
+        if r.service_id in upstream_map:
             relation = "upstream_dependency"
-        elif r.service_name in downstream_names:
+            hops = upstream_map[r.service_id]["hops"]
+        elif r.service_id in downstream_map:
             relation = "downstream_dependency"
+            hops = downstream_map[r.service_id]["hops"]
         related_payload.append({
             "incident_id": r.id,
+            "service_id": r.service_id,
             "service_name": r.service_name,
             "cause_type": r.cause_type,
             "severity": r.severity,
             "status": r.status,
             "relation": relation,
+            "hops": hops,
+            "started_at": iso(r.started_at),
         })
 
-    # Root vs downstream heuristic
+    # Causal root vs downstream heuristic: prefer deepest/earliest upstream service with active/high-med incident
+    upstream_incidents = [
+        r for r in related
+        if r.service_id in upstream_map and r.severity in ("high", "medium")
+    ]
+    upstream_incidents.sort(key=lambda r: (-upstream_map[r.service_id]["hops"], as_utc(r.started_at)))
+
     root_candidate = incident.service_name
+    causal_chain = [incident.service_name]
     reason = "No upstream incident correlation found; this service is the likely origin."
-    for r in related:
-        if r.service_name in upstream_names and r.severity in ("high", "medium"):
-            root_candidate = r.service_name
-            reason = f"Upstream dependency {r.service_name} also has an incident in the same window."
-            break
+    if upstream_incidents:
+        top_up = upstream_incidents[0]
+        root_candidate = top_up.service_name
+        causal_chain = upstream_map[top_up.service_id]["path"][::-1]
+        reason = (
+            f"Upstream dependency {top_up.service_name} ({top_up.cause_type.replace('_', ' ')}) "
+            f"also experienced a {top_up.severity} incident in the same window ({upstream_map[top_up.service_id]['hops']} hop(s) upstream)."
+        )
 
     pod_context = {
         "namespace": incident.namespace,
@@ -195,12 +224,13 @@ def build_incident_correlation(db, incident: Incident, latest_alert: Alert | Non
 
     reasons_list = json.loads(latest_alert.top_reasons) if latest_alert and latest_alert.top_reasons else []
     z_map = {r["metric"]: r["z"] for r in reasons_list} if reasons_list else {}
-    conf = confidence_score(
+    conf_detail = confidence_breakdown(
         z=z_map,
         reasons=reasons_list,
         logs=logs,
         traces=traces,
         health=health,
+        has_upstream_correlation=bool(upstream_incidents),
     )
 
     return {
@@ -225,13 +255,16 @@ def build_incident_correlation(db, incident: Incident, latest_alert: Alert | Non
         ],
         "upstream_dependencies": upstream,
         "downstream_dependencies": downstream,
-        "blast_radius_services": [d["service_name"] for d in downstream],
+        "blast_radius_services": [d["service_name"] for d in transitive_downstream],
+        "blast_radius_details": transitive_downstream,
         "related_incidents": related_payload,
         "root_cause_assessment": {
             "likely_root_service": root_candidate,
             "is_downstream_impact": root_candidate != incident.service_name,
+            "causal_chain": causal_chain,
             "reason": reason,
         },
-        "confidence": conf,
+        "confidence": conf_detail["score"],
+        "confidence_breakdown": conf_detail["factors"],
         "remediation_playbook": playbook_for(incident.cause_type),
     }

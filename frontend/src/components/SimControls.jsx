@@ -3,12 +3,12 @@ import { getJSON, postJSON } from '../api'
 import { Icon } from './Icons'
 
 const INJECTIONS = [
-  { type: 'latency_spike', label: 'Latency spike', hint: '30s', total: 30 },
-  { type: 'error_burst', label: 'Error burst', hint: '30s', total: 30 },
-  { type: 'traffic_surge', label: 'Traffic surge', hint: '45s', total: 45 },
-  { type: 'cpu_spike', label: 'CPU spike', hint: '30s', total: 30 },
-  { type: 'memory_spike', label: 'Memory spike', hint: '60s', total: 60 },
-  { type: 'traffic_drop', label: 'Traffic drop', hint: '30s', total: 30 },
+  { type: 'latency_spike', label: 'Latency spike', hint: '30s' },
+  { type: 'error_burst', label: 'Error burst', hint: '30s' },
+  { type: 'traffic_surge', label: 'Traffic surge', hint: '45s' },
+  { type: 'cpu_spike', label: 'CPU spike', hint: '30s' },
+  { type: 'memory_spike', label: 'Memory spike', hint: '60s' },
+  { type: 'traffic_drop', label: 'Traffic drop', hint: '30s' },
 ]
 
 export default function SimControls({ serviceId, serviceName, canControl, onActivity, onToast }) {
@@ -51,7 +51,7 @@ export default function SimControls({ serviceId, serviceName, canControl, onActi
   return (
     <div className="card sim-controls">
       <div className="card-head">
-        <span className="card-title-group"><Icon name="zap" size={16} />Chaos & Anomaly Simulator</span>
+        <span className="card-title"><Icon name="zap" size={15} />Anomaly Simulator</span>
         <span className={`pill ${running ? 'pill-on' : 'pill-off'}`}>
           <span className="dot" />
           {running ? 'running' : 'stopped'} · {serviceName || status?.service_name || 'service'}
@@ -72,14 +72,14 @@ export default function SimControls({ serviceId, serviceName, canControl, onActi
           type="button"
           className="btn btn-ghost btn-small"
           disabled={busy || !canControl || !serviceId}
-          onClick={() => act(() => postJSON('/api/simulate/telemetry-burst', { service_id: serviceId, type: 'latency_spike' }), 'Emitted K8s + Log + Trace burst')}
+          onClick={() => act(() => postJSON('/api/simulate/telemetry-burst', { service_id: serviceId, type: 'latency_spike' }), 'Generated K8s + Log + Trace burst')}
         >
-          <Icon name="sparkles" size={13} />Emit K8s + Trace Burst
+          <Icon name="terminal" size={13} />Emit K8s + Trace Sample
         </button>
-        <span className="hint">tick every {status?.tick_seconds ?? 3}s · {active.length} active</span>
+        <span className="hint">{status?.tick_seconds ?? 3}s tick · {active.length} active</span>
       </div>
 
-      <div className="inject-label">Inject failure scenario (metrics + correlated logs, traces & pod signals)</div>
+      <div className="inject-label">Inject failure scenario</div>
       <div className="inject-grid">
         {INJECTIONS.map((inj) => (
           <button
@@ -100,7 +100,7 @@ export default function SimControls({ serviceId, serviceName, canControl, onActi
         <div className="active-inj">
           <div className="active-inj-head">
             <span className="active-inj-dot" />
-            Active injection{active.length > 1 ? 's' : ''}: {active.map((a) => `${a.type.replaceAll('_', ' ')} (${a.remaining_s}s)`).join(', ')}
+            Active: {active.map((a) => `${a.type.replaceAll('_', ' ')} (${a.remaining_s}s)`).join(', ')}
           </div>
           {active.map((a, idx) => {
             const total = status?.default_durations?.[a.type] || 30
@@ -114,9 +114,9 @@ export default function SimControls({ serviceId, serviceName, canControl, onActi
         </div>
       )}
       {error && <div className="err">{error}</div>}
-      {!canControl && <div className="hint" style={{ marginTop: 10 }}>Viewer role: simulator controls are read-only.</div>}
+      {!canControl && <div className="hint" style={{ marginTop: 10 }}>Viewer role: read-only.</div>}
       <div className="hint" style={{ marginTop: 12 }}>
-        Statistical detector activates after ~60s warm-up (20 ticks); Isolation Forest joins at 60 ticks. Space injections ≥60s apart for distinct incidents.
+        Statistical detector runs after 20 ticks (~60s); Isolation Forest joins at 60 ticks. Space injections ≥60s apart for separate incidents.
       </div>
     </div>
   )

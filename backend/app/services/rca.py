@@ -94,22 +94,47 @@ def _with_playbook(cause):
     return cause
 
 
-def confidence_score(z: dict, reasons: list, logs: list | None = None, traces: list | None = None, health: list | None = None):
+def confidence_breakdown(
+    z: dict,
+    reasons: list,
+    logs: list | None = None,
+    traces: list | None = None,
+    health: list | None = None,
+    has_upstream_correlation: bool = False,
+):
+    factors = [{"label": "Base rule match", "delta": 0.45}]
     score = 0.45
     maxz = max((abs(r.get("z", 0.0)) for r in reasons), default=0.0)
-    score += min(0.25, maxz / 40.0)
+    z_bonus = round(min(0.25, maxz / 40.0), 2)
+    if z_bonus > 0:
+        score += z_bonus
+        factors.append({"label": f"Peak z-score ({maxz:.1f}σ)", "delta": z_bonus})
     if len(reasons) >= 2:
         score += 0.08
+        factors.append({"label": "Multi-metric corroboration", "delta": 0.08})
     if logs:
         score += 0.07
+        factors.append({"label": f"Correlated logs ({len(logs)})", "delta": 0.07})
     if traces:
         score += 0.07
+        factors.append({"label": f"Correlated trace spans ({len(traces)})", "delta": 0.07})
     if health:
         score += 0.08
-    # conflicting weak signals reduce confidence slightly
+        factors.append({"label": f"K8s health signals ({len(health)})", "delta": 0.08})
+    if has_upstream_correlation:
+        score += 0.04
+        factors.append({"label": "Upstream incident match", "delta": 0.04})
     weak = sum(1 for v in z.values() if 1.5 < abs(v) < 2.5)
-    score -= min(0.1, weak * 0.02)
-    return round(max(0.35, min(0.98, score)), 2)
+    if weak:
+        penalty = round(min(0.1, weak * 0.02), 2)
+        score -= penalty
+        factors.append({"label": "Borderline signal noise", "delta": -penalty})
+    final_score = round(max(0.35, min(0.98, score)), 2)
+    return {"score": final_score, "factors": factors}
+
+
+def confidence_score(z: dict, reasons: list, logs: list | None = None, traces: list | None = None, health: list | None = None):
+    return confidence_breakdown(z, reasons, logs=logs, traces=traces, health=health)["score"]
 
 
 def playbook_for(cause_type: str):

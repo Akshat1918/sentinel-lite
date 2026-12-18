@@ -248,3 +248,49 @@ def test_phase4_batch_patterns_and_trace_waterfall(client, demo_context):
     assert burst.status_code == 200
     assert burst.json()["traces"] >= 1
 
+
+def test_phase5_topology_multihop_causal_rca_and_feedback(client, demo_context):
+    auth = _login(client)
+    h = {"Authorization": f"Bearer {auth['access_token']}"}
+    pid = demo_context["project_id"]
+    sid = demo_context["service_id"]
+
+    # Cascade simulation creates 3-tier chain (api-gateway -> auth-api -> user-db) + incidents
+    cas = client.post("/api/simulate/cascade", json={"service_id": sid, "seed": 404}, headers=h)
+    assert cas.status_code == 200, cas.text
+    cas_data = cas.json()
+    assert cas_data["chain"] == ["api-gateway", "auth-api", "user-db"]
+
+    # Topology graph includes nodes, edges, causal chains & feedback stats
+    topo = client.get(f"/api/projects/{pid}/topology", headers=h)
+    assert topo.status_code == 200
+    tdata = topo.json()
+    node_names = {n["service_name"] for n in tdata["nodes"]}
+    assert {"api-gateway", "auth-api", "user-db"}.issubset(node_names)
+    assert len(tdata["edges"]) >= 2
+
+    # Check multi-hop blast radius & confidence breakdown on api-gateway incident
+    gw_inc_id = cas_data["incidents"].get("api-gateway")
+    if gw_inc_id:
+        detail = client.get(f"/api/incidents/{gw_inc_id}", headers=h).json()
+        corr = detail["correlation"]
+        assert "user-db" in corr["blast_radius_services"]
+        assert isinstance(corr.get("confidence_breakdown"), list)
+
+    # Check feedback listing + project feedback stats
+    db_inc_id = cas_data["incidents"].get("user-db") or cas_data["incidents"].get("auth-api")
+    if db_inc_id:
+        fb = client.post(
+            f"/api/incidents/{db_inc_id}/feedback",
+            json={"helpful": True, "correct_cause": True, "notes": "Confirmed root cause"},
+            headers=h,
+        )
+        assert fb.status_code == 201
+        fb_list = client.get(f"/api/incidents/{db_inc_id}/feedback", headers=h)
+        assert fb_list.status_code == 200 and len(fb_list.json()) >= 1
+
+    stats = client.get(f"/api/projects/{pid}/rca/feedback-stats", headers=h)
+    assert stats.status_code == 200
+    assert stats.json()["total"] >= 1
+
+

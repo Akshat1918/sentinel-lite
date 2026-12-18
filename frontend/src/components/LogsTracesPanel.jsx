@@ -13,7 +13,6 @@ export default function LogsTracesPanel({
 }) {
   const [subView, setSubView] = useState(pinnedTraceId ? 'traces' : 'logs')
 
-  // Logs state
   const [logs, setLogs] = useState([])
   const [patterns, setPatterns] = useState([])
   const [logQ, setLogQ] = useState('')
@@ -22,7 +21,6 @@ export default function LogsTracesPanel({
   const [logTraceFilter, setLogTraceFilter] = useState('')
   const [expandedLog, setExpandedLog] = useState(null)
 
-  // Traces state
   const [traceSummaries, setTraceSummaries] = useState([])
   const [traceQ, setTraceQ] = useState('')
   const [traceStatus, setTraceStatus] = useState('all')
@@ -66,22 +64,16 @@ export default function LogsTracesPanel({
     try {
       const sums = await getJSON(`/api/traces/summaries?${params.toString()}`)
       setTraceSummaries(sums)
-      if (!selectedTraceId && sums.length > 0) {
-        setSelectedTraceId(sums[0].trace_id)
-      }
+      if (!selectedTraceId && sums.length > 0) setSelectedTraceId(sums[0].trace_id)
     } catch {
       /* ignore */
     }
   }, [serviceId, traceStatus, traceQ, minDur, selectedTraceId])
 
   const loadWaterfall = useCallback(async (tid) => {
-    if (!tid) {
-      setWaterfall(null)
-      return
-    }
+    if (!tid) { setWaterfall(null); return }
     try {
-      const wf = await getJSON(`/api/traces/${encodeURIComponent(tid)}`)
-      setWaterfall(wf)
+      setWaterfall(await getJSON(`/api/traces/${encodeURIComponent(tid)}`))
     } catch {
       setWaterfall(null)
     }
@@ -94,35 +86,23 @@ export default function LogsTracesPanel({
     setLoading(false)
   }, [loadLogs, loadTraces, loadWaterfall, selectedTraceId])
 
+  useEffect(() => { loadLogs() }, [loadLogs])
+  useEffect(() => { loadTraces() }, [loadTraces])
+  useEffect(() => { if (selectedTraceId) loadWaterfall(selectedTraceId) }, [selectedTraceId, loadWaterfall])
   useEffect(() => {
-    loadLogs()
-  }, [loadLogs])
-
-  useEffect(() => {
-    loadTraces()
-  }, [loadTraces])
-
-  useEffect(() => {
-    if (selectedTraceId) loadWaterfall(selectedTraceId)
-  }, [selectedTraceId, loadWaterfall])
-
-  useEffect(() => {
-    const timer = setInterval(() => {
-      loadLogs()
-      loadTraces()
-    }, 6000)
+    const timer = setInterval(() => { loadLogs(); loadTraces() }, 6000)
     return () => clearInterval(timer)
   }, [loadLogs, loadTraces])
 
-  const emitDemoBurst = async (scenario = 'latency_spike') => {
+  const emitDemoBurst = async () => {
     if (!serviceId) return
     try {
-      const res = await postJSON('/api/simulate/telemetry-burst', { service_id: serviceId, type: scenario })
-      onToast?.('Correlated telemetry emitted', `Trace ${res.trace_id} · ${res.logs} logs · ${res.traces} spans`, 'success')
+      const res = await postJSON('/api/simulate/telemetry-burst', { service_id: serviceId, type: 'latency_spike' })
+      onToast?.('Trace & log sample generated', `Trace ${res.trace_id}`, 'success')
       if (res.trace_id) setSelectedTraceId(res.trace_id)
       await refreshAll()
     } catch (err) {
-      onToast?.('Failed to emit burst', err.message, 'error')
+      onToast?.('Failed to emit sample', err.message, 'error')
     }
   }
 
@@ -138,21 +118,21 @@ export default function LogsTracesPanel({
     <div className="tab-panel">
       <div className="section-head">
         <div>
-          <div className="section-title">Logs, Error Patterns & Distributed Trace Waterfall</div>
-          <div className="hint">Search structured logs, inspect normalized error clusters, and drill into span-level latency attribution.</div>
+          <div className="section-title">Logs & Traces</div>
+          <div className="hint">Search structured logs, inspect clustered error patterns, and analyze span waterfall timings.</div>
         </div>
         <div className="head-actions">
           <div className="filter-pills">
-            <button type="button" className={`nav-tab ${subView === 'logs' ? 'active' : ''}`} onClick={() => setSubView('logs')} style={{ padding: '7px 12px' }}>
-              <Icon name="logs" size={14} />Structured Logs <span className="nav-badge cyan">{logs.length}</span>
+            <button type="button" className={`chip-btn ${subView === 'logs' ? 'active' : ''}`} onClick={() => setSubView('logs')} style={{ padding: '6px 12px' }}>
+              Structured Logs ({logs.length})
             </button>
-            <button type="button" className={`nav-tab ${subView === 'traces' ? 'active' : ''}`} onClick={() => setSubView('traces')} style={{ padding: '7px 12px' }}>
-              <Icon name="trace" size={14} />Trace Waterfall <span className="nav-badge cyan">{traceSummaries.length}</span>
+            <button type="button" className={`chip-btn ${subView === 'traces' ? 'active' : ''}`} onClick={() => setSubView('traces')} style={{ padding: '6px 12px' }}>
+              Trace Waterfall ({traceSummaries.length})
             </button>
           </div>
           {canControl && (
-            <button type="button" className="btn btn-primary btn-small" onClick={() => emitDemoBurst('latency_spike')}>
-              <Icon name="sparkles" size={14} />Emit Trace + Log Sample
+            <button type="button" className="btn btn-primary btn-small" onClick={emitDemoBurst}>
+              <Icon name="terminal" size={14} />Emit Sample
             </button>
           )}
           <button type="button" className="btn btn-ghost btn-small" onClick={refreshAll} disabled={loading}>
@@ -163,36 +143,34 @@ export default function LogsTracesPanel({
 
       {subView === 'logs' && (
         <>
-          {/* Error Pattern Extraction Strip */}
           {patterns.length > 0 && (
-            <div className="card stagger-1">
+            <div className="card">
               <div className="card-head">
-                <span className="card-title-group"><Icon name="alert" size={16} />Top Extracted Error & Warning Patterns</span>
-                <span className="hint">Auto-clustered by normalizing UUIDs, IPs & numbers</span>
+                <span className="card-title"><Icon name="alert" size={15} />Error & Warning Clusters</span>
+                <span className="hint">Normalized signatures</span>
               </div>
               <div className="pattern-grid">
                 {patterns.map((p, idx) => (
                   <div key={idx} className="pattern-card">
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                      <span className={`log-level lvl-${p.level}`}>{p.level} · {p.count}×</span>
+                      <span className={`log-level lvl-${p.level}`}>{p.level} × {p.count}</span>
                       {p.sample_trace_id && (
                         <button type="button" className="trace-link" onClick={() => jumpToTrace(p.sample_trace_id)}>
-                          <Icon name="trace" size={11} />{p.sample_trace_id}
+                          {p.sample_trace_id}
                         </button>
                       )}
                     </div>
                     <div className="pattern-sig">{p.signature}</div>
-                    <div className="hint mono">{p.pods?.join(', ') || serviceName} · last {fmtTime(p.last_seen)}</div>
+                    <div className="hint mono">{p.pods?.join(', ') || serviceName} · {fmtTime(p.last_seen)}</div>
                   </div>
                 ))}
               </div>
             </div>
           )}
 
-          {/* Log Search & Stream */}
-          <div className="card stagger-2">
+          <div className="card">
             <div className="card-head">
-              <span className="card-title-group"><Icon name="logs" size={16} />Log Explorer ({serviceName || 'service'})</span>
+              <span className="card-title"><Icon name="logs" size={15} />Log Stream ({serviceName || 'service'})</span>
               <div className="filter-pills">
                 {['all', 'error', 'warn', 'info'].map((lv) => (
                   <button key={lv} type="button" className={`chip-btn ${logLevel === lv ? 'active' : ''}`} onClick={() => setLogLevel(lv)}>
@@ -205,7 +183,7 @@ export default function LogsTracesPanel({
             <div className="search-bar">
               <div className="search-input-wrap">
                 <Icon name="search" size={14} />
-                <input value={logQ} onChange={(e) => setLogQ(e.target.value)} placeholder="Search log message, trace_id, request_id, or pod..." />
+                <input value={logQ} onChange={(e) => setLogQ(e.target.value)} placeholder="Search message, trace_id, request_id, or pod..." />
               </div>
               <input value={logTraceFilter} onChange={(e) => setLogTraceFilter(e.target.value)} placeholder="Filter trace_id" style={{ maxWidth: 170 }} />
               <select value={logPod} onChange={(e) => setLogPod(e.target.value)} style={{ maxWidth: 220 }}>
@@ -215,18 +193,12 @@ export default function LogsTracesPanel({
             </div>
 
             {logs.length === 0 ? (
-              <div className="empty">No logs match your filters. Emit a sample or wait for the simulator tick.</div>
+              <div className="empty">No logs match your filters.</div>
             ) : (
               <div className="table-wrap">
                 <table className="matrix-table">
                   <thead>
-                    <tr>
-                      <th>Time (IST)</th>
-                      <th>Level</th>
-                      <th>Pod</th>
-                      <th>Trace ID</th>
-                      <th>Message</th>
-                    </tr>
+                    <tr><th>Time (IST)</th><th>Level</th><th>Pod</th><th>Trace ID</th><th>Message</th></tr>
                   </thead>
                   <tbody>
                     {logs.map((l) => (
@@ -237,15 +209,8 @@ export default function LogsTracesPanel({
                           <td className="mono">{l.pod_name || '—'}</td>
                           <td>
                             {l.trace_id ? (
-                              <button
-                                type="button"
-                                className="trace-link"
-                                onClick={(e) => {
-                                  e.stopPropagation()
-                                  jumpToTrace(l.trace_id)
-                                }}
-                              >
-                                <Icon name="trace" size={11} />{l.trace_id}
+                              <button type="button" className="trace-link" onClick={(e) => { e.stopPropagation(); jumpToTrace(l.trace_id) }}>
+                                {l.trace_id}
                               </button>
                             ) : <span className="mono subtle">—</span>}
                           </td>
@@ -253,7 +218,7 @@ export default function LogsTracesPanel({
                         </tr>
                         {expandedLog === l.id && (
                           <tr key={`${l.id}-exp`}>
-                            <td colSpan="5" style={{ background: 'var(--panel-well)' }}>
+                            <td colSpan="5" style={{ background: 'var(--well)' }}>
                               <pre className="code-box" style={{ margin: 0 }}>
                                 {JSON.stringify({ id: l.id, service: l.service_name, namespace: l.namespace, pod: l.pod_name, request_id: l.request_id, trace_id: l.trace_id, attributes: l.attributes }, null, 2)}
                               </pre>
@@ -271,11 +236,10 @@ export default function LogsTracesPanel({
       )}
 
       {subView === 'traces' && (
-        <div className="bottom stagger-1" style={{ gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1.45fr)' }}>
-          {/* Left: Trace List & Filters */}
+        <div className="bottom" style={{ gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1.45fr)' }}>
           <div className="card">
             <div className="card-head">
-              <span className="card-title-group"><Icon name="trace" size={16} />Traces</span>
+              <span className="card-title"><Icon name="trace" size={15} />Traces</span>
               <div className="filter-pills">
                 {['all', 'error', 'ok'].map((st) => (
                   <button key={st} type="button" className={`chip-btn ${traceStatus === st ? 'active' : ''}`} onClick={() => setTraceStatus(st)}>
@@ -294,34 +258,27 @@ export default function LogsTracesPanel({
             </div>
 
             <div className="scroll">
-              {traceSummaries.length === 0 && (
-                <div className="empty">No traces found. Click "Emit Trace + Log Sample" or inject an anomaly!</div>
-              )}
+              {traceSummaries.length === 0 && <div className="empty">No traces found.</div>}
               {traceSummaries.map((tr) => (
                 <button
                   key={tr.trace_id}
                   type="button"
                   className={`alert-row ${selectedTraceId === tr.trace_id ? 'selected' : ''}`}
-                  onClick={() => {
-                    setSelectedTraceId(tr.trace_id)
-                    onClearPinnedTrace?.()
-                  }}
+                  onClick={() => { setSelectedTraceId(tr.trace_id); onClearPinnedTrace?.() }}
                 >
                   <span className={`log-level ${tr.status === 'error' ? 'lvl-error' : 'lvl-info'}`}>{tr.status}</span>
                   <span className="alert-main">
                     <span className="alert-title-row">
                       <span className="alert-title" style={{ textTransform: 'none' }}>{tr.root_name}</span>
-                      <span className="mono" style={{ color: tr.duration_ms > 400 ? 'var(--amber-soft)' : 'var(--cyan)', fontWeight: 700 }}>
+                      <span className="mono" style={{ color: tr.duration_ms > 400 ? 'var(--amber)' : 'var(--text)', fontWeight: 600 }}>
                         {fmtNum(tr.duration_ms, 1)} ms
                       </span>
                     </span>
                     <span className="alert-sub">
                       <span className="mono">{tr.trace_id}</span>
-                      <span>·</span>
-                      <span>{tr.span_count} spans</span>
-                      {tr.error_count > 0 && <span style={{ color: 'var(--rose-soft)' }}>· {tr.error_count} err</span>}
-                      <span>·</span>
-                      <span>{fmtTime(tr.timestamp)} IST</span>
+                      <span>· {tr.span_count} spans</span>
+                      {tr.error_count > 0 && <span style={{ color: 'var(--red)' }}>· {tr.error_count} err</span>}
+                      <span>· {fmtTime(tr.timestamp)} IST</span>
                     </span>
                   </span>
                 </button>
@@ -329,42 +286,34 @@ export default function LogsTracesPanel({
             </div>
           </div>
 
-          {/* Right: Interactive Waterfall Timeline */}
           <div className="card">
             <div className="card-head">
-              <span className="card-title-group">
-                <Icon name="activity" size={16} />
-                Trace Waterfall Timeline
-              </span>
-              {waterfall && <span className="mono pill pill-cyan">{waterfall.trace_id}</span>}
+              <span className="card-title"><Icon name="activity" size={15} />Trace Waterfall</span>
+              {waterfall && <span className="mono pill">{waterfall.trace_id}</span>}
             </div>
 
             {!waterfall ? (
               <div className="empty empty-state">
-                <div className="empty-title">Select a trace to inspect its span waterfall</div>
-                <div>View hierarchical span timings, latency attribution, bottleneck detection, and correlated logs.</div>
+                <div className="empty-title">Select a trace to inspect its waterfall</div>
+                <div>View nested span durations, latency bottlenecks, and correlated logs.</div>
               </div>
             ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
                 <div className="eval-summary" style={{ margin: 0 }}>
                   <div className="stat">
                     <div className="stat-value">{fmtNum(waterfall.total_duration_ms, 1)} ms</div>
-                    <div className="stat-label">total trace duration</div>
+                    <div className="stat-label">total duration</div>
                   </div>
                   <div className="stat">
                     <div className="stat-value">{waterfall.span_count}</div>
-                    <div className="stat-label">spans across {waterfall.service_names.join(', ')}</div>
+                    <div className="stat-label">spans ({waterfall.service_names.join(', ')})</div>
                   </div>
                   <div className="stat">
-                    <div className="stat-value" style={{ color: waterfall.error_count > 0 ? 'var(--rose-soft)' : 'var(--emerald-soft)' }}>
-                      {waterfall.error_count}
-                    </div>
+                    <div className="stat-value" style={{ color: waterfall.error_count > 0 ? 'var(--red)' : 'var(--green)' }}>{waterfall.error_count}</div>
                     <div className="stat-label">error spans</div>
                   </div>
                   <div className="stat">
-                    <div className="stat-value" style={{ fontSize: 16 }}>
-                      {waterfall.bottleneck_span?.pct_of_trace}%
-                    </div>
+                    <div className="stat-value" style={{ fontSize: 16 }}>{waterfall.bottleneck_span?.pct_of_trace}%</div>
                     <div className="stat-label">bottleneck: {waterfall.bottleneck_span?.name}</div>
                   </div>
                 </div>
@@ -408,9 +357,8 @@ export default function LogsTracesPanel({
                 </div>
 
                 <div>
-                  <div className="section-label">
-                    Correlated logs for {waterfall.trace_id}
-                    <span className="hint">{waterfall.logs.length} event(s)</span>
+                  <div className="section-label" style={{ marginTop: 0 }}>
+                    Correlated logs <span className="hint">{waterfall.logs.length} event(s)</span>
                   </div>
                   {waterfall.logs.length === 0 ? (
                     <div className="hint">No logs linked to this trace_id yet.</div>

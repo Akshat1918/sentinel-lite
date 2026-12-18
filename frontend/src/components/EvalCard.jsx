@@ -44,14 +44,14 @@ export default function EvalCard({ serviceId, projectId, canControl, onToast }) 
   return (
     <div className="card eval-card">
       <div className="card-head">
-        <span className="card-title-group"><Icon name="activity" size={16} />Detector Evaluation Harness</span>
+        <span className="card-title"><Icon name="activity" size={15} />Evaluation Harness</span>
         <button type="button" className="btn btn-primary btn-small" onClick={runEval} disabled={loading || !canControl}>
-          <Icon name="play" size={13} />{loading ? 'Running…' : 'Run 9-min evaluation'}
+          <Icon name="play" size={13} />{loading ? 'Running…' : 'Run evaluation'}
         </button>
       </div>
 
       <div className="hint">
-        Deterministic walk-forward benchmark (540s event time): warm-up followed by latency spike, error burst, traffic surge, and CPU spike.
+        Deterministic 540s walk-forward benchmark: warm-up followed by latency spike, error burst, traffic surge, and CPU spike.
       </div>
 
       {error && <div className="err">{error}</div>}
@@ -60,20 +60,20 @@ export default function EvalCard({ serviceId, projectId, canControl, onToast }) 
         <>
           <div className="eval-summary">
             <div className="stat">
-              <div className="stat-value" style={{ color: s.detected === s.windows ? 'var(--emerald-soft)' : 'var(--amber-soft)' }}>
+              <div className="stat-value" style={{ color: s.detected === s.windows ? 'var(--green)' : 'var(--amber)' }}>
                 {s.detected}/{s.windows}
               </div>
-              <div className="stat-label">windows detected (recall {s.recall})</div>
+              <div className="stat-label">detected (recall {s.recall})</div>
             </div>
             <div className="stat">
-              <div className="stat-value" style={{ color: s.false_alerts === 0 ? 'var(--emerald-soft)' : 'var(--rose-soft)' }}>
+              <div className="stat-value" style={{ color: s.false_alerts === 0 ? 'var(--green)' : 'var(--red)' }}>
                 {s.false_alerts}
               </div>
               <div className="stat-label">false alerts</div>
             </div>
             <div className="stat">
-              <div className="stat-value" style={{ color: 'var(--cyan)' }}>{s.avg_latency_s ?? '—'}s</div>
-              <div className="stat-label">avg detection latency</div>
+              <div className="stat-value">{s.avg_latency_s ?? '—'}s</div>
+              <div className="stat-label">avg latency</div>
             </div>
             <div className="stat">
               <div className="stat-value">{s.precision_proxy}</div>
@@ -84,17 +84,12 @@ export default function EvalCard({ serviceId, projectId, canControl, onToast }) 
           <div className="table-wrap">
             <table className="matrix-table">
               <thead>
-                <tr>
-                  <th>Scenario</th>
-                  <th>Detected</th>
-                  <th>Latency</th>
-                  <th>Cause label</th>
-                </tr>
+                <tr><th>Scenario</th><th>Status</th><th>Latency</th><th>Cause label</th></tr>
               </thead>
               <tbody>
                 {(r.windows || []).map((w) => (
                   <tr key={w.type}>
-                    <td style={{ textTransform: 'capitalize', fontWeight: 600 }}>{pretty(w.type)}</td>
+                    <td style={{ textTransform: 'capitalize', fontWeight: 500 }}>{pretty(w.type)}</td>
                     <td>
                       <span className={`matrix-status ${w.detected ? 'ok' : 'tone-danger'}`}>
                         {w.detected ? 'detected' : 'missed'}
@@ -110,14 +105,9 @@ export default function EvalCard({ serviceId, projectId, canControl, onToast }) 
 
           {history.length > 1 && (
             <div style={{ marginTop: 12, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-              <span className="hint">Recent runs:</span>
+              <span className="hint">History:</span>
               {history.map((h) => (
-                <button
-                  key={h.id}
-                  type="button"
-                  className={`chip-btn ${run?.id === h.id ? 'active' : ''}`}
-                  onClick={() => setRun(h)}
-                >
+                <button key={h.id} type="button" className={`chip-btn ${run?.id === h.id ? 'active' : ''}`} onClick={() => setRun(h)}>
                   #{h.id} ({fmtTime(h.finished_at)})
                 </button>
               ))}
