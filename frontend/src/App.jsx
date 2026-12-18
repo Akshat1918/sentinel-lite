@@ -24,8 +24,8 @@ const TAB_TITLES = {
   admin: 'Settings & Admin',
 }
 
-function AuthScreen({ onAuthed }) {
-  const [mode, setMode] = useState('login')
+function AuthScreen({ onAuthed, initialMode = 'login' }) {
+  const [mode, setMode] = useState(initialMode)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [name, setName] = useState('')
@@ -35,10 +35,12 @@ function AuthScreen({ onAuthed }) {
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
 
-  const loginAsViewer = async () => {
+  useEffect(() => { setMode(initialMode) }, [initialMode])
+
+  const loginAsDemo = async () => {
     setBusy(true); setErr(''); setMsg('')
     try {
-      const r = await postJSON('/api/auth/login', { email: 'viewer@sentinel.local', password: 'viewer123' })
+      const r = await postJSON('/api/auth/login', { email: 'demo@sentinel.local', password: 'demo1234' })
       setToken(r.access_token); onAuthed(r)
     } catch (e2) {
       setErr(e2.message)
@@ -80,8 +82,8 @@ function AuthScreen({ onAuthed }) {
         <p className="hint" style={{ margin: 0 }}>Real-time service monitoring, Kubernetes discovery, logs, traces, and distributed RCA.</p>
 
         {mode === 'login' && (
-          <button type="button" className="btn btn-accent" disabled={busy} onClick={loginAsViewer}>
-            {busy ? 'Opening demo…' : 'Open Read-Only Live Demo (Viewer)'}
+          <button type="button" className="btn btn-accent" disabled={busy} onClick={loginAsDemo}>
+            {busy ? 'Opening demo…' : 'Open Interactive Live Demo'}
           </button>
         )}
 
@@ -113,7 +115,7 @@ function AuthScreen({ onAuthed }) {
         </button>
 
         <div className="auth-links">
-          <span className="hint">Public demo opens in read-only viewer mode.</span>
+          <span className="hint">Demo includes live monitoring & simulations. Sign up free for custom API keys.</span>
           {mode === 'reset' && <button type="button" className="link-btn" onClick={() => setMode('confirm')}>I have a token</button>}
         </div>
       </form>
@@ -132,6 +134,7 @@ export default function App() {
   const [role, setRole] = useState('viewer')
 
   const [activeTab, setActiveTab] = useState('overview')
+  const [authMode, setAuthMode] = useState('login')
   const [pinnedTraceId, setPinnedTraceId] = useState('')
   const [tickPulse, setTickPulse] = useState(false)
   const [toasts, setToasts] = useState([])
@@ -263,8 +266,9 @@ export default function App() {
   useEffect(() => { if (detail || alerts.length === 0) return; const latest = alerts.find((a) => a.incident_id != null); if (latest) refreshDetail(latest.incident_id) }, [alerts, detail, refreshDetail])
   useEffect(() => { if (!detail || alerts.length === 0) return; if (alerts[0].incident_id === detail.incident.id) refreshDetail(detail.incident.id) }, [alerts]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const logout = async () => {
+  const logout = async (nextAuthMode = 'login') => {
     try { await postJSON('/api/auth/logout', {}) } catch { /* ignore */ }
+    setAuthMode(nextAuthMode)
     setToken(''); setSession(null); setMetrics([]); setAlerts([]); setIncidents([]); setDetail(null)
   }
 
@@ -324,7 +328,9 @@ export default function App() {
   if (!session) {
     return (
       <AuthScreen
+        initialMode={authMode}
         onAuthed={(r) => {
+          setAuthMode('login')
           setSession(r.user)
           setOrgs(r.orgs || [])
           if (r.orgs?.[0]) setOrgId(r.orgs[0].id)
@@ -399,7 +405,7 @@ export default function App() {
             <span className="user-email" title={session.email}>{session.email}</span>
             <span className="role-badge">{role}</span>
           </div>
-          <button type="button" className="btn btn-ghost btn-small" onClick={logout} style={{ width: '100%' }}>
+          <button type="button" className="btn btn-ghost btn-small" onClick={() => logout('login')} style={{ width: '100%' }}>
             <Icon name="logout" size={13} />Sign out
           </button>
         </div>
@@ -415,6 +421,7 @@ export default function App() {
           </div>
           <div className="topbar-right">
             {role === 'viewer' && <span className="pill">Read-only demo</span>}
+            {session.email === 'demo@sentinel.local' && <span className="pill pill-cyan">Interactive demo</span>}
             <span className={`status-chip tone-${derivedStatus.tone}`}>
               <span className="status-dot" />{derivedStatus.label}
             </span>
@@ -574,6 +581,17 @@ export default function App() {
                     <div className="hint" style={{ marginBottom: 12 }}>
                       Send header <span className="mono">X-API-Key</span> on <span className="mono">/api/metrics</span>, <span className="mono">/api/logs</span>, <span className="mono">/api/traces</span>, and <span className="mono">/api/k8s/health-signals</span>.
                     </div>
+                    {!isAdmin && (
+                      <div className="action-box" style={{ marginBottom: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                        <div>
+                          <div style={{ fontWeight: 600 }}>Want to monitor your own app and generate API keys?</div>
+                          <div className="hint">Create a free workspace account to get your own isolated org, services, and ingestion keys.</div>
+                        </div>
+                        <button type="button" className="btn btn-accent btn-small" onClick={() => logout('signup')}>
+                          Create Free Account →
+                        </button>
+                      </div>
+                    )}
                     {isAdmin && (
                       <div className="inline-form">
                         <input value={newKeyName} onChange={(e) => setNewKeyName(e.target.value)} placeholder="Key name" />

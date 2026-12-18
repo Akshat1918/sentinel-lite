@@ -87,3 +87,17 @@ def test_api_key_ingestion_and_settings(client, demo_context):
         "requests": 50, "error_rate_pct": 1.0, "latency_ms": 120.0, "cpu_pct": 40.0, "memory_pct": 50.0
     }, headers={"X-API-Key": k["key"]})
     assert r2.status_code == 401
+
+
+def test_interactive_demo_member_permissions(client, demo_context):
+    demo_login = _login(client, "demo@sentinel.local", "demo1234")
+    dh = {"Authorization": f"Bearer {demo_login['access_token']}"}
+    pid = demo_context["project_id"]
+    sid = demo_context["service_id"]
+
+    # Member can read metrics and trigger simulations/bursts
+    assert client.get(f"/api/metrics/latest?service_id={sid}&limit=1", headers=dh).status_code == 200
+    assert client.post("/api/simulate/telemetry-burst", json={"service_id": sid, "type": "latency_spike"}, headers=dh).status_code == 200
+
+    # Member cannot create API keys or edit project settings (admin-only)
+    assert client.post(f"/api/projects/{pid}/services/{sid}/api-keys", json={"name": "nope"}, headers=dh).status_code == 403

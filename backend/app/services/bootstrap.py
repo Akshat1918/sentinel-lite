@@ -132,26 +132,30 @@ def seed_demo():
         if not mem:
             db.add(Membership(org_id=org.id, user_id=admin.id, role="admin", created_at=utcnow()))
 
-        # Seed a read-only demo viewer user for public demo access
-        viewer = db.query(User).filter(User.email == "viewer@sentinel.local").first()
-        if not viewer:
-            viewer = User(
-                email="viewer@sentinel.local",
-                name="Demo Viewer",
-                password_hash=hash_password("viewer123"),
-                is_active=True,
-                created_at=utcnow(),
-            )
-            db.add(viewer)
-            db.flush()
+        # Seed a read-only demo viewer user and an interactive demo member user
+        for demo_email, demo_name, demo_pw, demo_role in (
+            ("viewer@sentinel.local", "Demo Viewer", "viewer123", "viewer"),
+            ("demo@sentinel.local", "Interactive Demo", "demo1234", "member"),
+        ):
+            du = db.query(User).filter(User.email == demo_email).first()
+            if not du:
+                du = User(
+                    email=demo_email,
+                    name=demo_name,
+                    password_hash=hash_password(demo_pw),
+                    is_active=True,
+                    created_at=utcnow(),
+                )
+                db.add(du)
+                db.flush()
 
-        v_mem = (
-            db.query(Membership)
-            .filter(Membership.org_id == org.id, Membership.user_id == viewer.id)
-            .first()
-        )
-        if not v_mem:
-            db.add(Membership(org_id=org.id, user_id=viewer.id, role="viewer", created_at=utcnow()))
+            d_mem = (
+                db.query(Membership)
+                .filter(Membership.org_id == org.id, Membership.user_id == du.id)
+                .first()
+            )
+            if not d_mem:
+                db.add(Membership(org_id=org.id, user_id=du.id, role=demo_role, created_at=utcnow()))
 
         project = (
             db.query(Project)
