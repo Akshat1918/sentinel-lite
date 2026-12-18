@@ -78,7 +78,15 @@ Open **http://localhost:5173** and sign in with the seeded local demo admin:
 
 ---
 
-### Option B — Docker Compose (Backend + Frontend + Prometheus)
+### Option B — Deploy Live on Render (Single Service, Free Tier)
+
+1. Go to [Render Dashboard](https://dashboard.render.com/) → **New** → **Blueprint** (or **Web Service**).
+2. Connect your GitHub repo (`Akshat1918/sentinel-lite`) — Render automatically picks up `render.yaml` and the root `Dockerfile`.
+3. Click **Apply** — both the React UI and FastAPI + WebSockets (`/ws/live`) are served from one public `https://*.onrender.com` URL.
+
+---
+
+### Option C — Docker Compose (Backend + Frontend + Prometheus)
 
 ```bash
 docker compose up --build
@@ -89,7 +97,7 @@ docker compose up --build
 
 ---
 
-### Option C — Kubernetes / Helm
+### Option D — Kubernetes / Helm
 
 ```bash
 # Raw manifests (Kustomize)

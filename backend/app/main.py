@@ -1,10 +1,11 @@
 import asyncio
 import os
 from contextlib import asynccontextmanager
+from pathlib import Path
 
-from fastapi import Depends, FastAPI, Query, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import FileResponse, PlainTextResponse
 from sqlalchemy.orm import Session
 
 from .config import DEFAULT_SERVICE, SIM_SEED
@@ -136,3 +137,17 @@ async def ws_live(ws: WebSocket, token: str = Query(default=""), service_id: int
     finally:
         beat.cancel()
         ws_manager.disconnect(ws)
+
+
+# Serve built frontend SPA when SENTINEL_STATIC_DIR (or ../../frontend/dist) exists
+_static_dir_env = os.environ.get("SENTINEL_STATIC_DIR")
+_static_dir = Path(_static_dir_env) if _static_dir_env else None
+if _static_dir and _static_dir.is_dir() and (_static_dir / "index.html").is_file():
+    @app.get("/{full_path:path}", include_in_schema=False)
+    def serve_spa(full_path: str):
+        if full_path.startswith(("api/", "ws/", "health", "metrics")):
+            raise HTTPException(status_code=404, detail="Not found")
+        candidate = (_static_dir / full_path).resolve()
+        if full_path and str(candidate).startswith(str(_static_dir.resolve())) and candidate.is_file():
+            return FileResponse(candidate)
+        return FileResponse(_static_dir / "index.html")
