@@ -6,7 +6,7 @@ DB_PATH = os.environ.get("SENTINEL_DB", str(BASE_DIR / "sentinel.db"))
 DATABASE_URL = f"sqlite:///{DB_PATH}"
 
 # Auth
-SECRET_KEY = os.environ.get("SENTINEL_SECRET_KEY", "dev-secret-change-me")
+SECRET_KEY = os.environ.get("SENTINEL_SECRET_KEY") or os.environ.get("SENTINEL_JWT_SECRET") or "dev-secret-change-me"
 JWT_ALGORITHM = "HS256"
 ACCESS_TOKEN_MINUTES = int(os.environ.get("SENTINEL_ACCESS_TOKEN_MINUTES", "720"))
 RESET_TOKEN_MINUTES = int(os.environ.get("SENTINEL_RESET_TOKEN_MINUTES", "30"))
