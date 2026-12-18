@@ -1,0 +1,12 @@
+apiVersion: v2
+name: sentinel-lite
+description: SentinelLite — Real-time anomaly detection, K8s observability, logs/traces correlation & RCA
+type: application
+version: 0.3.0
+appVersion: "3.0.0"
+keywords:
+  - observability
+  - anomaly-detection
+  - root-cause-analysis
+  - kubernetes
+  - prometheus

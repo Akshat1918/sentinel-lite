@@ -1,0 +1,138 @@
+import asyncio
+import os
+from contextlib import asynccontextmanager
+
+from fastapi import Depends, FastAPI, Query, WebSocket, WebSocketDisconnect
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import PlainTextResponse
+from sqlalchemy.orm import Session
+
+from .config import DEFAULT_SERVICE, SIM_SEED
+from .db import Base, SessionLocal, engine, get_db
+from .routers import admin, alerts, auth, eval as eval_router, incidents, logs, metrics, ops, simulate, traces
+from .services import pipeline  # noqa: F401
+from .services.auth import list_accessible_service_ids
+from .services.bootstrap import migrate, seed_demo
+from .services.k8s import render_prometheus_metrics
+from .services.simulator import simulator
+from .services.ws_manager import ws_manager
+from .utils import decode_access_token, utcnow
+from .models import Service, User
+
+
+@asynccontextmanager
+async def lifespan(app):
+    Base.metadata.create_all(bind=engine)
+    migrate()
+    demo = seed_demo()
+    ws_manager.attach_loop(asyncio.get_running_loop())
+    if os.environ.get("SENTINEL_AUTOSTART", "1") == "1":
+        db = SessionLocal()
+        try:
+            svc = db.get(Service, demo["service_id"])
+        finally:
+            db.close()
+        if svc:
+            await simulator.start(service_id=svc.id, service_name=svc.name, seed=SIM_SEED)
+    yield
+    await simulator.stop_all()
+
+
+app = FastAPI(title="SentinelLite", version="3.0.0", lifespan=lifespan)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+app.include_router(auth.router)
+app.include_router(admin.router)
+app.include_router(metrics.router)
+app.include_router(alerts.router)
+app.include_router(incidents.router)
+app.include_router(simulate.router)
+app.include_router(eval_router.router)
+app.include_router(logs.router)
+app.include_router(traces.router)
+app.include_router(ops.router)
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok", "service": "sentinel-lite"}
+
+
+@app.get("/metrics", response_class=PlainTextResponse)
+def prometheus_metrics(db: Session = Depends(get_db)):
+    return PlainTextResponse(
+        render_prometheus_metrics(db),
+        media_type="text/plain; version=0.0.4; charset=utf-8",
+    )
+
+
+WS_HEARTBEAT_SECONDS = 20
+
+
+async def _ws_heartbeat(ws: WebSocket):
+    try:
+        while True:
+            await asyncio.sleep(WS_HEARTBEAT_SECONDS)
+            await ws.send_json({"type": "heartbeat", "ts": utcnow().isoformat()})
+    except Exception:
+        pass
+
+
+@app.websocket("/ws/live")
+async def ws_live(ws: WebSocket, token: str = Query(default=""), service_id: int | None = Query(default=None)):
+    if not token:
+        await ws.close(code=4401)
+        return
+    db = SessionLocal()
+    try:
+        try:
+            payload = decode_access_token(token)
+            user = db.get(User, int(payload.get("sub")))
+            if not user or not user.is_active:
+                await ws.close(code=4401)
+                return
+        except Exception:
+            await ws.close(code=4401)
+            return
+        allowed = list_accessible_service_ids(db, user)
+        if service_id is not None and service_id not in allowed:
+            await ws.close(code=4403)
+            return
+        scope = [service_id] if service_id is not None else allowed
+    finally:
+        db.close()
+
+    await ws_manager.connect(ws, allowed_service_ids=scope)
+    beat = asyncio.create_task(_ws_heartbeat(ws))
+    try:
+        while True:
+            msg = await ws.receive_text()
+            try:
+                import json
+                data = json.loads(msg)
+                if isinstance(data, dict) and data.get("service_id"):
+                    new_sid = int(data["service_id"])
+                    db2 = SessionLocal()
+                    try:
+                        user2 = db2.get(User, int(payload.get("sub")))
+                        allowed2 = list_accessible_service_ids(db2, user2) if user2 else []
+                        if new_sid in allowed2:
+                            ws_manager.set_allowed(ws, [new_sid])
+                    finally:
+                        db2.close()
+            except Exception:
+                pass
+    except WebSocketDisconnect:
+        ws_manager.disconnect(ws)
+    except Exception:
+        ws_manager.disconnect(ws)
+    finally:
+        beat.cancel()
+        ws_manager.disconnect(ws)

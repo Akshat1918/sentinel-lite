@@ -1,0 +1,50 @@
+services:
+  sentinel-backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: sentinel-backend
+    environment:
+      SENTINEL_DB: /data/sentinel.db
+      SENTINEL_AUTOSTART: "1"
+      SENTINEL_JWT_SECRET: ${SENTINEL_JWT_SECRET:-sentinel-dev-secret-change-in-prod}
+    volumes:
+      - sentinel_data:/data
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  sentinel-frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: sentinel-frontend
+    environment:
+      BACKEND_UPSTREAM: sentinel-backend:8000
+    ports:
+      - "5173:80"
+    depends_on:
+      sentinel-backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    container_name: sentinel-prometheus
+    volumes:
+      - ./deploy/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    ports:
+      - "9090:9090"
+    depends_on:
+      - sentinel-backend
+    restart: unless-stopped
+
+volumes:
+  sentinel_data:
+  prometheus_data:

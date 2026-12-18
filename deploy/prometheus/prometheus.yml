@@ -1,0 +1,16 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: "sentinel-lite"
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["sentinel-backend:8000"]
+        labels:
+          cluster: "local-docker"
+          namespace: "sentinel-lite"
+
+  - job_name: "prometheus"
+    static_configs:
+      - targets: ["localhost:9090"]

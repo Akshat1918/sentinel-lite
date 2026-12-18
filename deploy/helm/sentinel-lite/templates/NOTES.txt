@@ -1,0 +1,6 @@
+SentinelLite has been deployed!
+
+Frontend: http://{{ .Values.ingress.host }} (or port-forward svc/{{ include "sentinel-lite.fullname" . }}-frontend 5173:{{ .Values.frontend.service.port }})
+Backend:  svc/{{ include "sentinel-lite.fullname" . }}-backend:{{ .Values.backend.service.port }}
+Metrics:  /metrics (Prometheus format)
+Health:   /health

@@ -1,0 +1,64 @@
+nameOverride: ""
+fullnameOverride: ""
+
+backend:
+  replicaCount: 1
+  image:
+    repository: sentinel-lite/backend
+    tag: latest
+    pullPolicy: IfNotPresent
+  service:
+    type: ClusterIP
+    port: 8000
+  env:
+    SENTINEL_DB: /data/sentinel.db
+    SENTINEL_AUTOSTART: "1"
+  secret:
+    jwtSecret: "change-me-in-production-use-long-random-secret"
+    adminPassword: "admin123"
+  persistence:
+    enabled: true
+    size: 2Gi
+    storageClassName: ""
+  resources:
+    requests:
+      cpu: 150m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+  prometheusScrape: true
+
+frontend:
+  replicaCount: 2
+  image:
+    repository: sentinel-lite/frontend
+    tag: latest
+    pullPolicy: IfNotPresent
+  service:
+    type: ClusterIP
+    port: 80
+  autoscaling:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 6
+    targetCPUUtilizationPercentage: 70
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 200m
+      memory: 128Mi
+
+ingress:
+  enabled: true
+  className: nginx
+  host: sentinel.local
+  tls: []
+
+serviceMonitor:
+  enabled: false
+  interval: 15s
+  additionalLabels:
+    release: prometheus
