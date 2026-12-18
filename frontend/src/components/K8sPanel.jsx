@@ -184,7 +184,7 @@ export default function K8sPanel({ projectId, serviceId, serviceName, canControl
               ))}
             </div>
             {summary.namespaces.length > 0 && (
-              <select value={nsFilter} onChange={(e) => setNsFilter(e.target.value)} style={{ padding: '5px 9px', fontSize: 12 }}>
+              <select value={nsFilter} onChange={(e) => setNsFilter(e.target.value)} style={{ padding: '6px 32px 6px 10px', fontSize: 12 }}>
                 <option value="all">All namespaces</option>
                 {summary.namespaces.map((ns) => <option key={ns} value={ns}>{ns}</option>)}
               </select>
