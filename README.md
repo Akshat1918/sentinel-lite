@@ -24,9 +24,10 @@ Most monitoring tools tell you *that* something broke (`"CPU high"`). **Sentinel
 
 ### 1. Real-Time Anomaly Detection & Incident Engine
 - **Hybrid detection:** Combines rolling **z-score / EWMA statistical checks** with a self-training **Isolation Forest** ML model.
-- **Clean baselines:** Anomalous ticks are excluded from the rolling baseline so one spike doesn't hide the next failure.
+- **Instant warm-start baselines:** Automatically seeds 25 normal baseline ticks on fresh demo startup (`SENTINEL_AUTOSTART=1`) while excluding anomalous ticks from the rolling baseline so spikes don't mask follow-up failures.
 - **Noise reduction:** Groups repeated alerts by `(service, cause_type)` into a single incident with a 60s cooldown, snapshot deduplication, and automatic resolution after 2 minutes of normal traffic.
-- **Live streaming:** Streams updates over `WS /ws/live` with automatic polling fallback if WebSocket drops.
+- **Live streaming & interactive charts:** Streams updates over `WS /ws/live` with polling fallback, inline stat-strip sparklines, synchronized hover crosshairs across all 6 metric charts, selectable chart windows (`30` / `60` / `120` pts), **Pause / Resume** stream controls, and a dual **Alerts | Incidents** feed with search and status/severity filters.
+- **Contextual `? Guide` Drawer:** Built-in Operations Guide displaying live service health summaries, per-tab walkthroughs, 1-click demo triggers, and FAQs without requiring external LLM API keys.
 
 ### 2. Multi-Tenant Auth & RBAC
 - **Organizations → Projects → Services** hierarchy with strict tenant isolation.
@@ -45,7 +46,7 @@ Most monitoring tools tell you *that* something broke (`"CPU high"`). **Sentinel
 - **Distributed trace waterfall:** Visualizes nested parent-child spans, highlights **error spans** and the **slowest bottleneck span**, and links correlated logs on the same `trace_id`.
 
 ### 5. Service Dependency Map & Distributed RCA
-- **Interactive topology graph:** Displays upstream/downstream dependencies (`http`, `sql`, `grpc`, `cache`) and highlights cascading failures.
+- **Interactive topology graph:** Displays upstream/downstream dependencies (`http`, `sql`, `grpc`, `cache`), dims unrelated nodes on hover to highlight active dependency paths, and updates live as cascades propagate.
 - **Multi-hop causal RCA:** Walks upstream dependencies to distinguish origin failures from downstream symptoms and computes transitive **blast radius**.
 - **Confidence breakdown & playbooks:** Explains *why* an RCA confidence score was assigned and provides interactive triage checklists + an operator feedback loop.
 
@@ -84,7 +85,8 @@ Open **http://localhost:5173** and sign in with the seeded local demo admin:
 
 1. Go to [Render Dashboard](https://dashboard.render.com/) → **New** → **Blueprint** (or **Web Service**).
 2. Connect your GitHub repo (`Akshat1918/sentinel-lite`) — Render automatically picks up `render.yaml` and the root `Dockerfile`.
-3. Click **Apply** — both the React UI and FastAPI + WebSockets (`/ws/live`) are served from one public `https://*.onrender.com` URL.
+3. Set `SENTINEL_ADMIN_PASSWORD` in Render's **Environment** settings (`render.yaml` leaves it unsynced so no password is exposed in Git).
+4. Click **Apply** — both the React UI and FastAPI + WebSockets (`/ws/live`) are served from one public `https://*.onrender.com` URL, with instant warm-start baseline seeding on cold starts.
 
 ---
 
@@ -118,7 +120,7 @@ helm upgrade --install sentinel-lite deploy/helm/sentinel-lite \
 
 ## Monitor Your Own Application (Real Data)
 
-The built-in simulator runs for easy demos, **but SentinelLite is built for real telemetry**:
+The built-in simulator runs for easy demos, **but SentinelLite is built for real telemetry**. *(Note: clicking **Open Interactive Live Demo** signs you in with a `member` role for live monitoring and simulations; to generate custom API keys, click **Sign up** to create your own free workspace as `admin`.)*
 
 1. Open **Settings & Admin** in the UI.
 2. Create a **Service** (e.g. `checkout-api`) and generate an **API Key** (`sk_...`).
@@ -176,11 +178,11 @@ curl -X POST http://127.0.0.1:8000/api/k8s/health-signals \
 
 ## Try the Demo in 2 Minutes
 
-1. **Overview & Incidents:** Watch live metrics stream in every 3 seconds.
-2. **Simulator & Eval:** Wait ~60s for warm-up (20 ticks), then inject **Latency spike**, **Error burst**, **Traffic surge**, **CPU spike**, or **Memory spike** (space injections ~60s apart for distinct incidents).
-3. **Inspect Incident:** Click an alert → explore **Diagnosis & Playbook**, **Logs & Traces**, and **K8s & Blast Radius**.
-4. **Service Map & RCA:** Click **Simulate Multi-Service Cascade** to watch a 3-tier failure (`api-gateway → auth-api → user-db`) propagate across the dependency graph.
-5. **Run Evaluation:** Click **Run evaluation** in **Simulator & Eval** to execute the 540s deterministic benchmark (4/4 windows detected, 0 false alerts).
+1. **Overview & Incidents:** Click **Open Interactive Live Demo** on the login screen (or sign in) to watch live metrics stream every 3 seconds with inline sparklines, synchronized hover crosshairs, `30 / 60 / 120 pts` views, and **Pause / Resume**.
+2. **Simulator & Eval (No Wait Required):** Startup automatically warm-seeds 25 baseline ticks, so open **Simulator & Eval** (or click **`? Guide`** in the header) right away and inject **Latency spike**, **Error burst**, **Traffic surge**, **CPU spike**, or **Memory spike** (space injections ~60s apart for distinct incidents).
+3. **Inspect Incident:** Switch or filter in the **Alerts | Incidents** feed and click an item to explore **Diagnosis & Playbook**, **Logs & Traces**, and **K8s & Blast Radius**.
+4. **Service Map & RCA:** Hover over nodes to isolate upstream/downstream edges, or click **Simulate Multi-Service Cascade** to watch a 3-tier failure (`api-gateway → auth-api → user-db`) propagate across the dependency graph.
+5. **Run Evaluation:** Click **Run evaluation** in **Simulator & Eval** to benchmark detection precision/recall inside an isolated `eval-sim` (**Eval Sandbox**) workspace (`4/4` windows detected, `0` false alerts) without disturbing live `auth-api` metrics.
 
 ---
 
@@ -207,28 +209,41 @@ sentinel-lite/
 │   │   ├── models.py             # SQLAlchemy models (tenants, metrics, alerts, incidents, logs, traces, k8s, deps)
 │   │   ├── routers/              # auth, admin, metrics, alerts, incidents, logs, traces, ops, simulate, eval
 │   │   └── services/             # pipeline, features, decision, detector_if, rca, correlation, k8s, topology, simulator, evaluator
-│   ├── tests/                    # 29 pytest tests
+│   ├── tests/                    # 30 pytest tests
 │   └── Dockerfile
 ├── frontend/
 │   ├── src/
-│   │   ├── App.jsx               # Sidebar shell, workspace tabs, live state & admin
-│   │   └── components/           # MetricCharts, AlertFeed, IncidentDetail, ServiceMapPanel, K8sPanel, LogsTracesPanel, SimControls, EvalCard
+│   │   ├── App.jsx               # Sidebar shell, stat-strip sparklines, workspace tabs, live state & admin
+│   │   └── components/           # MetricCharts, AlertFeed, IncidentDetail, ServiceMapPanel, K8sPanel, LogsTracesPanel, SimControls, EvalCard, GuideDrawer, Icons, ToastStack
 │   ├── nginx.conf.template
 │   └── Dockerfile
 ├── deploy/
 │   ├── k8s/                      # Kubernetes YAML manifests + Kustomization
 │   ├── helm/sentinel-lite/       # Helm chart
 │   └── prometheus/               # Prometheus scrape config
+├── Dockerfile                    # Combined production image (built React UI + FastAPI)
+├── render.yaml                   # Render single-service Blueprint spec
 ├── docker-compose.yml
 └── scripts/                      # run_backend.sh, run_frontend.sh, reset.sh, smoke.py
 ```
 
 ---
 
+## Future Roadmap (v2)
+
+SentinelLite is complete as a single-instance showcase and live demo. Potential upgrades for large multi-team production deployments include:
+- **Persistent Time-Series Storage & Horizontal Scale:** PostgreSQL / TimescaleDB + Redis pub/sub instead of single-file SQLite.
+- **Outbound Incident Notifications:** Slack, Discord, PagerDuty, email, and generic webhooks on open/escalated/resolved incidents.
+- **Native OpenTelemetry (OTLP) & Client SDKs:** Direct `/v1/traces`, `/v1/metrics`, `/v1/logs` ingestion and lightweight framework middleware.
+- **Data Retention, Rollups & SLOs:** Automated TTL pruning/downsampling, seasonality-aware baselines, and SLO error-budget burn alerts.
+- **Enterprise Auth & Exports:** OAuth login (GitHub / Google), ingestion rate limiting, and 1-click Markdown/PDF postmortem exports.
+
+---
+
 ## Running Tests
 
 ```bash
-# Backend unit + integration suite (29 tests)
+# Backend unit + integration suite (30 tests)
 cd backend && .venv/bin/python -m pytest -v
 
 # Live API smoke test (with backend running on :8000)
