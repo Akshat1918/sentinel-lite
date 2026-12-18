@@ -81,12 +81,13 @@ Open **http://localhost:5173** and sign in with the seeded local demo admin:
 
 ---
 
-### Option B — Deploy Live on Render (Single Service, Free Tier)
+### Option B — Try the Live Demo (Already Deployed)
 
-1. Go to [Render Dashboard](https://dashboard.render.com/) → **New** → **Blueprint** (or **Web Service**).
-2. Connect your GitHub repo (`Akshat1918/sentinel-lite`) — Render automatically picks up `render.yaml` and the root `Dockerfile`.
-3. Set `SENTINEL_ADMIN_PASSWORD` in Render's **Environment** settings (`render.yaml` leaves it unsynced so no password is exposed in Git).
-4. Click **Apply** — both the React UI and FastAPI + WebSockets (`/ws/live`) are served from one public `https://*.onrender.com` URL, with instant warm-start baseline seeding on cold starts.
+No setup required — open the live hosted instance directly:
+- **URL:** https://sentinel-lite-oo6b.onrender.com/
+- Click **Open Interactive Live Demo** to watch live metrics, run anomaly & cascade simulations, and explore Kubernetes, Logs, Traces, and RCA right away.
+- Want custom API keys (`X-API-Key`) for your own service? Click **Sign up** to create your own free workspace.
+- *(Hosted on Render Free Tier: if the instance was sleeping after inactivity, the first page load takes ~30–50s to wake up and automatically warm-seeds 25 baseline ticks on startup.)*
 
 ---
 
@@ -115,6 +116,15 @@ helm upgrade --install sentinel-lite deploy/helm/sentinel-lite \
 ```
 
 > **Security note:** Before deploying publicly or to production, always override `SENTINEL_SECRET_KEY` / `SENTINEL_JWT_SECRET` and `SENTINEL_ADMIN_PASSWORD`.
+
+<details>
+<summary>Self-Host a Fork on Render (Optional — only if deploying your own copy)</summary>
+
+1. **Fork** `Akshat1918/sentinel-lite` to your own GitHub account.
+2. In [Render Dashboard](https://dashboard.render.com/), choose **New → Blueprint** and connect **your fork** (Render reads `render.yaml` and the root `Dockerfile`).
+3. Set `SENTINEL_ADMIN_PASSWORD` in Render's **Environment** settings (`render.yaml` leaves `sync: false` so no password is stored in Git) and click **Apply**.
+
+</details>
 
 ---
 
