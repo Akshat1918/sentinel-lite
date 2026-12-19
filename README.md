@@ -84,9 +84,7 @@ Or use the helper scripts from the `sentinel-lite/` root:
 ./scripts/run_frontend.sh
 ```
 
-Open **http://localhost:5173** and sign in with the seeded local demo admin:
-- **Email:** `admin@sentinel.local`
-- **Password:** `admin123` *(change via `SENTINEL_ADMIN_PASSWORD` or the UI in production)*
+Open **http://localhost:5173** and click **Open Interactive Live Demo**, **Sign up** for a new workspace, or sign in with the admin credentials configured via `SENTINEL_ADMIN_EMAIL` and `SENTINEL_ADMIN_PASSWORD` environment variables.
 
 ---
 
