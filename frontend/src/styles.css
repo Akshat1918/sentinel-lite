@@ -857,6 +857,7 @@ input:focus, select:focus, textarea:focus {
   gap: 5px;
   font-family: var(--font-mono);
   font-size: 11.5px;
+  white-space: nowrap;
   color: var(--accent-soft);
   background: rgba(59, 130, 246, 0.09);
   border: 1px solid rgba(59, 130, 246, 0.28);
@@ -1089,7 +1090,9 @@ input:focus, select:focus, textarea:focus {
   .edge-form { flex-direction: column; align-items: stretch; }
   .edge-form .edge-arrow { display: none; }
   .inline-form input, .inline-form select { min-width: 0; flex: 1 1 140px; }
-  .search-input-wrap, .search-input-compact { min-width: 0; width: 100%; }
+  .search-bar { flex-direction: column; align-items: stretch; }
+  .search-input-wrap, .search-input-compact { flex: none; min-width: 0; width: 100%; }
+  .search-bar > input, .search-bar > select { width: 100%; min-width: 0; }
   .min-dur-input { width: 100%; }
 
   /* Prevent iOS Safari zoom when focusing inputs/selects */
