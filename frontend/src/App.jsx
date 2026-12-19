@@ -63,6 +63,35 @@ const MOBILE_TABS = [
   { id: 'admin', label: 'Admin', icon: 'settings' },
 ]
 
+function BrandLogo() {
+  return (
+    <div className="brand-lockup">
+      <div className="brand-emblem" aria-hidden="true">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+          <path
+            d="M3 12h4l2.5-6 4 12 2.5-6H21"
+            stroke="url(#sl-pulse)"
+            strokeWidth="2.4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <defs>
+            <linearGradient id="sl-pulse" x1="3" y1="12" x2="21" y2="12" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#60a5fa" />
+              <stop offset="60%" stopColor="#93c5fd" />
+              <stop offset="100%" stopColor="#34d399" />
+            </linearGradient>
+          </defs>
+        </svg>
+      </div>
+      <div className="brand-copy">
+        <span className="brand-name">SentinelLite</span>
+        <span className="brand-sub">AIOps Console</span>
+      </div>
+    </div>
+  )
+}
+
 function AuthScreen({ onAuthed, initialMode = 'login' }) {
   const [mode, setMode] = useState(initialMode)
   const [email, setEmail] = useState('')
@@ -113,10 +142,7 @@ function AuthScreen({ onAuthed, initialMode = 'login' }) {
   return (
     <div className="auth-wrap">
       <form className="card auth-card" onSubmit={submit}>
-        <div className="brand-mark" style={{ padding: 0 }}>
-          <span className="brand-square">S</span>
-          <span>SentinelLite</span>
-        </div>
+        <BrandLogo />
         <h2>{mode === 'signup' ? 'Create account' : mode === 'reset' ? 'Reset password' : mode === 'confirm' ? 'Set new password' : 'Sign in'}</h2>
         <p className="hint" style={{ margin: 0 }}>Real-time service monitoring, Kubernetes discovery, logs, traces, and distributed RCA.</p>
 
@@ -428,10 +454,7 @@ export default function App() {
       {/* Left Navigation Sidebar (Desktop sticky / Mobile slide-over drawer) */}
       <aside className={`sidebar ${mobileNavOpen ? 'open' : ''}`} aria-label="Primary navigation">
         <div className="sidebar-head">
-          <div className="brand-mark">
-            <span className="brand-square">S</span>
-            <span>SentinelLite</span>
-          </div>
+          <BrandLogo />
           <button
             type="button"
             className="btn btn-ghost btn-small mobile-close-btn"
@@ -442,66 +465,100 @@ export default function App() {
           </button>
         </div>
 
-        <div className="scope-stack">
-          <label className="scope-field">
-            <span>Organization</span>
-            <select value={orgId || ''} onChange={(e) => { setOrgId(Number(e.target.value)); setProjectId(null); setServiceId(null); setDetail(null) }}>
-              {orgs.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
-            </select>
-          </label>
-          <label className="scope-field">
-            <span>Project</span>
-            <select value={projectId || ''} onChange={(e) => { setProjectId(Number(e.target.value)); setServiceId(null); setDetail(null) }}>
-              {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-            </select>
-          </label>
-          <label className="scope-field">
-            <span>Service</span>
-            <select value={serviceId || ''} onChange={(e) => { setServiceId(Number(e.target.value)); setDetail(null); setMetrics([]); setAlerts([]); setIncidents([]) }}>
-              {services.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-            </select>
-          </label>
-        </div>
+        <div className="workspace-card">
+          <div className="workspace-card-head">
+            <span className="workspace-eyebrow">Workspace</span>
+            <span className={`workspace-state tone-${derivedStatus.tone}`}>
+              <span className="workspace-state-dot" />
+              {openIncidents.length > 0 ? `${openIncidents.length} open` : 'healthy'}
+            </span>
+          </div>
 
-        <div>
-          <div className="nav-group-label">Monitoring</div>
-          <div className="nav-list">
-            <button type="button" className={`nav-item ${activeTab === 'overview' ? 'active' : ''}`} onClick={() => goTab('overview')}>
-              <span className="nav-item-left"><Icon name="activity" size={15} />Overview & Incidents</span>
-              {openIncidents.length > 0 && <span className="nav-count">{openIncidents.length}</span>}
-            </button>
-            <button type="button" className={`nav-item ${activeTab === 'topology' ? 'active' : ''}`} onClick={() => goTab('topology')}>
-              <span className="nav-item-left"><Icon name="network" size={15} />Service Map & RCA</span>
-            </button>
-            <button type="button" className={`nav-item ${activeTab === 'k8s' ? 'active' : ''}`} onClick={() => goTab('k8s')}>
-              <span className="nav-item-left"><Icon name="boxes" size={15} />Kubernetes & Scaling</span>
-            </button>
-            <button type="button" className={`nav-item ${activeTab === 'telemetry' ? 'active' : ''}`} onClick={() => goTab('telemetry')}>
-              <span className="nav-item-left"><Icon name="trace" size={15} />Logs & Traces</span>
-            </button>
+          <div className="workspace-tree">
+            <label className="ws-row ws-row-root">
+              <span className="ws-icon"><Icon name="building" size={13} /></span>
+              <span className="ws-meta">
+                <span className="ws-lbl">Org</span>
+                <select value={orgId || ''} onChange={(e) => { setOrgId(Number(e.target.value)); setProjectId(null); setServiceId(null); setDetail(null) }}>
+                  {orgs.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+                </select>
+              </span>
+            </label>
+
+            <label className="ws-row ws-row-child">
+              <span className="ws-icon"><Icon name="folder" size={13} /></span>
+              <span className="ws-meta">
+                <span className="ws-lbl">Project</span>
+                <select value={projectId || ''} onChange={(e) => { setProjectId(Number(e.target.value)); setServiceId(null); setDetail(null) }}>
+                  {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </select>
+              </span>
+            </label>
+
+            <label className="ws-row ws-row-child ws-row-service">
+              <span className={`ws-svc-dot tone-${derivedStatus.tone}`} aria-hidden="true" />
+              <span className="ws-meta">
+                <span className="ws-lbl">Service</span>
+                <select className="mono" value={serviceId || ''} onChange={(e) => { setServiceId(Number(e.target.value)); setDetail(null); setMetrics([]); setAlerts([]); setIncidents([]) }}>
+                  {services.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                </select>
+              </span>
+            </label>
           </div>
         </div>
 
-        <div>
-          <div className="nav-group-label">Operations</div>
-          <div className="nav-list">
-            <button type="button" className={`nav-item ${activeTab === 'chaos' ? 'active' : ''}`} onClick={() => goTab('chaos')}>
-              <span className="nav-item-left"><Icon name="zap" size={15} />Simulator & Eval</span>
-            </button>
-            <button type="button" className={`nav-item ${activeTab === 'admin' ? 'active' : ''}`} onClick={() => goTab('admin')}>
-              <span className="nav-item-left"><Icon name="settings" size={15} />Settings & Admin</span>
-            </button>
+        <nav className="sidebar-nav" aria-label="Workspace sections">
+          <div className="nav-section">
+            <div className="nav-group-label">Monitoring</div>
+            <div className="nav-list">
+              <button type="button" className={`nav-item ${activeTab === 'overview' ? 'active' : ''}`} onClick={() => goTab('overview')}>
+                <span className="nav-item-left"><Icon name="activity" size={15} /><span>Overview & Incidents</span></span>
+                {openIncidents.length > 0 && <span className="nav-count">{openIncidents.length}</span>}
+              </button>
+              <button type="button" className={`nav-item ${activeTab === 'topology' ? 'active' : ''}`} onClick={() => goTab('topology')}>
+                <span className="nav-item-left"><Icon name="network" size={15} /><span>Service Map & RCA</span></span>
+              </button>
+              <button type="button" className={`nav-item ${activeTab === 'k8s' ? 'active' : ''}`} onClick={() => goTab('k8s')}>
+                <span className="nav-item-left"><Icon name="boxes" size={15} /><span>Kubernetes & Scaling</span></span>
+              </button>
+              <button type="button" className={`nav-item ${activeTab === 'telemetry' ? 'active' : ''}`} onClick={() => goTab('telemetry')}>
+                <span className="nav-item-left"><Icon name="trace" size={15} /><span>Logs & Traces</span></span>
+              </button>
+            </div>
           </div>
-        </div>
+
+          <div className="nav-section nav-section-sep">
+            <div className="nav-group-label">Operations</div>
+            <div className="nav-list">
+              <button type="button" className={`nav-item ${activeTab === 'chaos' ? 'active' : ''}`} onClick={() => goTab('chaos')}>
+                <span className="nav-item-left"><Icon name="zap" size={15} /><span>Simulator & Eval</span></span>
+              </button>
+              <button type="button" className={`nav-item ${activeTab === 'admin' ? 'active' : ''}`} onClick={() => goTab('admin')}>
+                <span className="nav-item-left"><Icon name="settings" size={15} /><span>Settings & Admin</span></span>
+              </button>
+            </div>
+          </div>
+        </nav>
 
         <div className="sidebar-foot">
-          <div className="user-row">
-            <span className="user-email" title={session.email}>{session.email}</span>
-            <span className="role-badge">{role}</span>
+          <div className="account-card">
+            <div className={`account-avatar role-${role}`} aria-hidden="true">
+              {(session.name || session.email || 'U').charAt(0).toUpperCase()}
+            </div>
+            <div className="account-info">
+              <div className="account-email" title={session.email}>{session.email}</div>
+              <span className={`role-badge role-${role}`}>{role}</span>
+            </div>
+            <button
+              type="button"
+              className="account-logout"
+              onClick={() => logout('login')}
+              title="Sign out"
+              aria-label="Sign out"
+            >
+              <Icon name="logout" size={15} />
+            </button>
           </div>
-          <button type="button" className="btn btn-ghost btn-small" onClick={() => logout('login')} style={{ width: '100%' }}>
-            <Icon name="logout" size={13} />Sign out
-          </button>
         </div>
       </aside>
 

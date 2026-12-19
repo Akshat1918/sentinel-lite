@@ -150,6 +150,23 @@ export function Icon({ name, size = 15, className = '' }) {
           <line x1="12" y1="17" x2="12.01" y2="17" />
         </svg>
       )
+    case 'building':
+      return (
+        <svg {...props}>
+          <rect x="4" y="2" width="16" height="20" rx="2" />
+          <line x1="9" y1="7" x2="10" y2="7" />
+          <line x1="14" y1="7" x2="15" y2="7" />
+          <line x1="9" y1="11" x2="10" y2="11" />
+          <line x1="14" y1="11" x2="15" y2="11" />
+          <path d="M10 22v-4h4v4" />
+        </svg>
+      )
+    case 'folder':
+      return (
+        <svg {...props}>
+          <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+        </svg>
+      )
     default:
       return <svg {...props}><circle cx="12" cy="12" r="4" /></svg>
   }
