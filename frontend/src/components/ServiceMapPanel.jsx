@@ -177,7 +177,7 @@ export default function ServiceMapPanel({
       </div>
 
       {/* Interactive Dependency Graph + Selected Service Inspector */}
-      <div className="bottom" style={{ gridTemplateColumns: 'minmax(0, 1.45fr) minmax(0, 1fr)' }}>
+      <div className="bottom bottom-map">
         <div className="card">
           <div className="card-head">
             <span className="card-title"><Icon name="network" size={15} />Topology & Blast Radius Graph</span>
@@ -188,7 +188,7 @@ export default function ServiceMapPanel({
             {nodes.length === 0 ? (
               <div className="empty">No services discovered in this project.</div>
             ) : (
-              <svg style={{ width: '100%', height: 'auto', display: 'block' }} viewBox={`0 0 ${layout.width} ${layout.height}`}>
+              <svg className="topo-svg" viewBox={`0 0 ${layout.width} ${layout.height}`}>
                 <defs>
                   <marker id="arrow-normal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
                     <path d="M 0 1 L 10 5 L 0 9 z" fill="#4b5563" />
@@ -286,7 +286,7 @@ export default function ServiceMapPanel({
             <div className="empty">Click a service node in the graph to inspect its dependencies and root cause.</div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-              <div className="snapshot" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
+              <div className="snapshot snapshot-2">
                 <div className="snap-cell">
                   <span className="snap-key">Status</span>
                   <span className="snap-val" style={{ color: STATUS_COLOR[selectedNode.status] }}>{selectedNode.status}</span>
@@ -364,7 +364,7 @@ export default function ServiceMapPanel({
             <div style={{ display: 'grid', gap: 8, marginBottom: 16 }}>
               {chains.map((c, idx) => (
                 <div key={idx} className="reason-row">
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                     <span className="mono"><strong>{c.root_service}</strong> → {c.impacted_service} ({c.kind})</span>
                     <span className="sev sev-high">cascade</span>
                   </div>
@@ -375,15 +375,15 @@ export default function ServiceMapPanel({
           )}
 
           {isAdmin && nodes.length >= 2 && (
-            <form className="inline-form" onSubmit={addEdge}>
-              <select value={srcSvc} onChange={(e) => setSrcSvc(e.target.value)} style={{ minWidth: 110 }}>
+            <form className="inline-form edge-form" onSubmit={addEdge}>
+              <select value={srcSvc} onChange={(e) => setSrcSvc(e.target.value)}>
                 {nodes.map((n) => <option key={n.service_id} value={n.service_id}>{n.service_name}</option>)}
               </select>
-              <Icon name="arrow-right" size={14} />
-              <select value={tgtSvc} onChange={(e) => setTgtSvc(e.target.value)} style={{ minWidth: 110 }}>
+              <Icon name="arrow-right" size={14} className="edge-arrow" />
+              <select value={tgtSvc} onChange={(e) => setTgtSvc(e.target.value)}>
                 {nodes.map((n) => <option key={n.service_id} value={n.service_id}>{n.service_name}</option>)}
               </select>
-              <select value={kind} onChange={(e) => setKind(e.target.value)} style={{ minWidth: 80 }}>
+              <select value={kind} onChange={(e) => setKind(e.target.value)}>
                 <option value="http">http</option>
                 <option value="sql">sql</option>
                 <option value="grpc">grpc</option>
@@ -420,7 +420,7 @@ export default function ServiceMapPanel({
             <span className="card-title"><Icon name="check" size={15} />RCA Feedback Loop & Accuracy</span>
             <span className="hint">{fb.total} review(s)</span>
           </div>
-          <div className="eval-summary" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', marginTop: 0 }}>
+          <div className="eval-summary eval-summary-3" style={{ marginTop: 0 }}>
             <div className="stat">
               <div className="stat-value">{fb.total}</div>
               <div className="stat-label">feedback reviews</div>

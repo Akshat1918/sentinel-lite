@@ -241,7 +241,7 @@ export default function LogsTracesPanel({
       )}
 
       {subView === 'traces' && (
-        <div className="bottom" style={{ gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1.45fr)' }}>
+        <div className="bottom bottom-traces">
           <div className="card">
             <div className="card-head">
               <span className="card-title"><Icon name="trace" size={15} />Traces</span>
@@ -255,11 +255,11 @@ export default function LogsTracesPanel({
             </div>
 
             <div className="search-bar">
-              <div className="search-input-wrap" style={{ minWidth: 150 }}>
+              <div className="search-input-wrap search-input-compact">
                 <Icon name="search" size={14} />
                 <input value={traceQ} onChange={(e) => setTraceQ(e.target.value)} placeholder="Operation or trace_id..." />
               </div>
-              <input type="number" value={minDur} onChange={(e) => setMinDur(e.target.value)} placeholder="Min ms" style={{ width: 95 }} />
+              <input type="number" className="min-dur-input" value={minDur} onChange={(e) => setMinDur(e.target.value)} placeholder="Min ms" />
             </div>
 
             <div className="scroll">

@@ -45,6 +45,24 @@ const TAB_TITLES = {
   admin: 'Settings & Admin',
 }
 
+const TAB_SHORT_TITLES = {
+  overview: 'Overview',
+  topology: 'Map & RCA',
+  k8s: 'Kubernetes',
+  telemetry: 'Logs & Traces',
+  chaos: 'Simulator',
+  admin: 'Admin',
+}
+
+const MOBILE_TABS = [
+  { id: 'overview', label: 'Overview', icon: 'activity' },
+  { id: 'topology', label: 'Map & RCA', icon: 'network' },
+  { id: 'k8s', label: 'K8s', icon: 'boxes' },
+  { id: 'telemetry', label: 'Logs & Traces', icon: 'trace' },
+  { id: 'chaos', label: 'Simulator', icon: 'zap' },
+  { id: 'admin', label: 'Admin', icon: 'settings' },
+]
+
 function AuthScreen({ onAuthed, initialMode = 'login' }) {
   const [mode, setMode] = useState(initialMode)
   const [email, setEmail] = useState('')
@@ -158,6 +176,7 @@ export default function App() {
   const [authMode, setAuthMode] = useState('login')
   const [pinnedTraceId, setPinnedTraceId] = useState('')
   const [paused, setPaused] = useState(false)
+  const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const [liveTick, setLiveTick] = useState(0)
   const [guideOpen, setGuideOpen] = useState(false)
   const [tickPulse, setTickPulse] = useState(false)
@@ -366,6 +385,17 @@ export default function App() {
     }
   }
 
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key === 'Escape') {
+        setMobileNavOpen(false)
+        setGuideOpen(false)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
   if (!session) {
     return (
       <AuthScreen
@@ -380,13 +410,36 @@ export default function App() {
     )
   }
 
+  const goTab = (tab) => {
+    setActiveTab(tab)
+    setMobileNavOpen(false)
+  }
+
   return (
     <div className="shell">
-      {/* Left Navigation Sidebar */}
-      <aside className="sidebar">
-        <div className="brand-mark">
-          <span className="brand-square">S</span>
-          <span>SentinelLite</span>
+      {mobileNavOpen && (
+        <div
+          className="sidebar-backdrop"
+          onClick={() => setMobileNavOpen(false)}
+          aria-hidden="true"
+        />
+      )}
+
+      {/* Left Navigation Sidebar (Desktop sticky / Mobile slide-over drawer) */}
+      <aside className={`sidebar ${mobileNavOpen ? 'open' : ''}`} aria-label="Primary navigation">
+        <div className="sidebar-head">
+          <div className="brand-mark">
+            <span className="brand-square">S</span>
+            <span>SentinelLite</span>
+          </div>
+          <button
+            type="button"
+            className="btn btn-ghost btn-small mobile-close-btn"
+            onClick={() => setMobileNavOpen(false)}
+            aria-label="Close navigation"
+          >
+            <Icon name="x" size={16} />
+          </button>
         </div>
 
         <div className="scope-stack">
@@ -413,17 +466,17 @@ export default function App() {
         <div>
           <div className="nav-group-label">Monitoring</div>
           <div className="nav-list">
-            <button type="button" className={`nav-item ${activeTab === 'overview' ? 'active' : ''}`} onClick={() => setActiveTab('overview')}>
+            <button type="button" className={`nav-item ${activeTab === 'overview' ? 'active' : ''}`} onClick={() => goTab('overview')}>
               <span className="nav-item-left"><Icon name="activity" size={15} />Overview & Incidents</span>
               {openIncidents.length > 0 && <span className="nav-count">{openIncidents.length}</span>}
             </button>
-            <button type="button" className={`nav-item ${activeTab === 'topology' ? 'active' : ''}`} onClick={() => setActiveTab('topology')}>
+            <button type="button" className={`nav-item ${activeTab === 'topology' ? 'active' : ''}`} onClick={() => goTab('topology')}>
               <span className="nav-item-left"><Icon name="network" size={15} />Service Map & RCA</span>
             </button>
-            <button type="button" className={`nav-item ${activeTab === 'k8s' ? 'active' : ''}`} onClick={() => setActiveTab('k8s')}>
+            <button type="button" className={`nav-item ${activeTab === 'k8s' ? 'active' : ''}`} onClick={() => goTab('k8s')}>
               <span className="nav-item-left"><Icon name="boxes" size={15} />Kubernetes & Scaling</span>
             </button>
-            <button type="button" className={`nav-item ${activeTab === 'telemetry' ? 'active' : ''}`} onClick={() => setActiveTab('telemetry')}>
+            <button type="button" className={`nav-item ${activeTab === 'telemetry' ? 'active' : ''}`} onClick={() => goTab('telemetry')}>
               <span className="nav-item-left"><Icon name="trace" size={15} />Logs & Traces</span>
             </button>
           </div>
@@ -432,10 +485,10 @@ export default function App() {
         <div>
           <div className="nav-group-label">Operations</div>
           <div className="nav-list">
-            <button type="button" className={`nav-item ${activeTab === 'chaos' ? 'active' : ''}`} onClick={() => setActiveTab('chaos')}>
+            <button type="button" className={`nav-item ${activeTab === 'chaos' ? 'active' : ''}`} onClick={() => goTab('chaos')}>
               <span className="nav-item-left"><Icon name="zap" size={15} />Simulator & Eval</span>
             </button>
-            <button type="button" className={`nav-item ${activeTab === 'admin' ? 'active' : ''}`} onClick={() => setActiveTab('admin')}>
+            <button type="button" className={`nav-item ${activeTab === 'admin' ? 'active' : ''}`} onClick={() => goTab('admin')}>
               <span className="nav-item-left"><Icon name="settings" size={15} />Settings & Admin</span>
             </button>
           </div>
@@ -456,27 +509,57 @@ export default function App() {
       <div className="main-col">
         <header className="topbar">
           <div className="topbar-left">
-            <span className="crumb">{TAB_TITLES[activeTab]}</span>
-            <span className="crumb-sep">/</span>
-            <span className="crumb-muted mono">{selectedOrg?.name || 'Org'} / {selectedProject?.name || 'Project'} / {selectedService?.name || 'service'}</span>
+            <button
+              type="button"
+              className="btn btn-ghost btn-small mobile-menu-btn"
+              onClick={() => setMobileNavOpen(true)}
+              aria-label="Open navigation menu"
+            >
+              <Icon name="menu" size={16} />
+            </button>
+            <span className="crumb crumb-full">{TAB_TITLES[activeTab]}</span>
+            <span className="crumb crumb-short">{TAB_SHORT_TITLES[activeTab]}</span>
+            <span className="crumb-sep topbar-hide-md">/</span>
+            <span className="crumb-muted mono topbar-hide-md">{selectedOrg?.name || 'Org'} / {selectedProject?.name || 'Project'} / {selectedService?.name || 'service'}</span>
           </div>
           <div className="topbar-right">
-            {role === 'viewer' && <span className="pill">Read-only demo</span>}
-            {session.email === 'demo@sentinel.local' && <span className="pill pill-cyan">Interactive demo</span>}
+            {role === 'viewer' && <span className="pill topbar-hide-sm">Read-only demo</span>}
+            {session.email === 'demo@sentinel.local' && <span className="pill pill-cyan topbar-hide-sm">Interactive demo</span>}
             <span className={`status-chip tone-${derivedStatus.tone}`}>
-              <span className="status-dot" />{derivedStatus.label}
+              <span className="status-dot" />
+              <span className="status-chip-label">{derivedStatus.label}</span>
             </span>
             <span className={`status-chip ${mode === 'live' ? 'tone-ok' : mode === 'polling' ? 'tone-warn' : 'tone-down'}`}>
-              <span className="status-dot" />{mode === 'live' ? 'WS live' : mode === 'polling' ? 'Polling' : 'Connecting'}
+              <span className="status-dot" />
+              <span className="status-chip-label">{mode === 'live' ? 'WS live' : mode === 'polling' ? 'Polling' : 'Syncing'}</span>
             </span>
-            <span className="mono subtle">
+            <span className="mono subtle topbar-hide-sm">
               {new Date(now).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour12: false })} IST
             </span>
-            <button type="button" className="btn btn-ghost btn-small" onClick={() => setGuideOpen(true)}>
-              ? Guide
+            <button type="button" className="btn btn-ghost btn-small guide-btn" onClick={() => setGuideOpen(true)} aria-label="Open guide">
+              <Icon name="help" size={14} />
+              <span className="guide-btn-label">Guide</span>
             </button>
           </div>
         </header>
+
+        {/* Scrollable Quick Navigation Strip (Mobile / Tablet only) */}
+        <nav className="mobile-tab-bar" aria-label="Quick navigation">
+          {MOBILE_TABS.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              className={`mobile-tab-pill ${activeTab === t.id ? 'active' : ''}`}
+              onClick={() => goTab(t.id)}
+            >
+              <Icon name={t.icon} size={13} />
+              <span>{t.label}</span>
+              {t.id === 'overview' && openIncidents.length > 0 && (
+                <span className="nav-count">{openIncidents.length}</span>
+              )}
+            </button>
+          ))}
+        </nav>
 
         <main className="workspace">
           {/* OVERVIEW & INCIDENTS */}
@@ -485,7 +568,7 @@ export default function App() {
               <section className="stat-strip">
                 {statCells.map((c) => (
                   <div key={c.label} className={`stat-cell ${tickPulse ? 'tick-flash' : ''}`}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                    <div className="stat-head">
                       <div className="stat-lbl">{c.label}</div>
                       {c.spark && <Sparkline values={c.spark} color={c.sparkColor} />}
                     </div>
@@ -660,8 +743,8 @@ export default function App() {
                       </div>
                     )}
                     {createdKey && (
-                      <div className="action-box" style={{ marginBottom: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                        <span>New key: <span className="mono">{createdKey}</span></span>
+                      <div className="action-box" style={{ marginBottom: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        <span style={{ wordBreak: 'break-all' }}>New key: <span className="mono">{createdKey}</span></span>
                         <button type="button" className="btn btn-ghost btn-small" onClick={() => { navigator.clipboard.writeText(createdKey); pushToast('API key copied', null, 'success') }}>
                           <Icon name="copy" size={13} />Copy
                         </button>

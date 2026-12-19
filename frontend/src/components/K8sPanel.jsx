@@ -297,7 +297,7 @@ export default function K8sPanel({ projectId, serviceId, serviceName, canControl
               <span className="hint">restarts · OOMKilled · throttling</span>
             </div>
             {canControl && (
-              <form className="inline-form" onSubmit={emitSignal} style={{ display: 'grid', gridTemplateColumns: '1.1fr 1.2fr 0.9fr auto', gap: 8 }}>
+              <form className="inline-form k8s-signal-form" onSubmit={emitSignal}>
                 <select value={sigType} onChange={(e) => setSigType(e.target.value)} style={{ minWidth: 0 }}>
                   {SIGNAL_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
                 </select>
