@@ -10,6 +10,8 @@ Most monitoring tools tell you *that* something broke (`"CPU high"`). **Sentinel
 
 ## Screenshots
 
+### Desktop View
+
 | Overview & Live Telemetry | Service Map & Distributed RCA |
 |---|---|
 | ![Overview Dashboard](docs/screenshots/live-dashboard.png) | ![Service Map and RCA](docs/screenshots/service-map-rca.png) |
@@ -17,6 +19,12 @@ Most monitoring tools tell you *that* something broke (`"CPU high"`). **Sentinel
 | Kubernetes Pods & Scaling | Logs & Trace Waterfall |
 |---|---|
 | ![Kubernetes Dashboard](docs/screenshots/k8s-dashboard.png) | ![Logs and Trace Waterfall](docs/screenshots/logs-traces-waterfall.png) |
+
+### Mobile View (`390×844` Responsive)
+
+| Overview | Slide-Over Drawer | Service Map & RCA | Kubernetes Pods |
+|---|---|---|---|
+| <img src="docs/screenshots/mobile-overview.png" width="200" alt="Mobile Overview Dashboard" /> | <img src="docs/screenshots/mobile-drawer.png" width="200" alt="Mobile Navigation Drawer" /> | <img src="docs/screenshots/mobile-topology.png" width="200" alt="Mobile Service Map and RCA" /> | <img src="docs/screenshots/mobile-k8s.png" width="200" alt="Mobile Kubernetes Dashboard" /> |
 
 ---
 
@@ -28,6 +36,7 @@ Most monitoring tools tell you *that* something broke (`"CPU high"`). **Sentinel
 - **Noise reduction:** Groups repeated alerts by `(service, cause_type)` into a single incident with a 60s cooldown, snapshot deduplication, and automatic resolution after 2 minutes of normal traffic.
 - **Live streaming & interactive charts:** Streams updates over `WS /ws/live` with polling fallback, inline stat-strip sparklines, synchronized hover crosshairs across all 6 metric charts, selectable chart windows (`30` / `60` / `120` pts), **Pause / Resume** stream controls, and a dual **Alerts | Incidents** feed with search and status/severity filters.
 - **Contextual `? Guide` Drawer:** Built-in Operations Guide displaying live service health summaries, per-tab walkthroughs, 1-click demo triggers, and FAQs without requiring external LLM API keys.
+- **Responsive Desktop & Mobile UI:** Unified `Org → Project → Service` workspace hierarchy tree switcher, custom pulse brand emblem, account footer card, slide-over mobile navigation drawer with scrollable quick-nav pills, compact `2×3` mobile KPI strip, touch-scrollable topology & tables, and zero horizontal overflow across all tabs.
 
 ### 2. Multi-Tenant Auth & RBAC
 - **Organizations → Projects → Services** hierarchy with strict tenant isolation.
@@ -223,7 +232,7 @@ sentinel-lite/
 │   └── Dockerfile
 ├── frontend/
 │   ├── src/
-│   │   ├── App.jsx               # Sidebar shell, stat-strip sparklines, workspace tabs, live state & admin
+│   │   ├── App.jsx               # Brand emblem, workspace tree switcher, mobile drawer, sparklines, tabs & admin
 │   │   └── components/           # MetricCharts, AlertFeed, IncidentDetail, ServiceMapPanel, K8sPanel, LogsTracesPanel, SimControls, EvalCard, GuideDrawer, Icons, ToastStack
 │   ├── nginx.conf.template
 │   └── Dockerfile
